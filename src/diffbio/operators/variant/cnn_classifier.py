@@ -17,10 +17,11 @@ import jax
 import jax.numpy as jnp
 from artifex.generative_models.core.base import CNN
 from datarax.core.config import OperatorConfig
-from datarax.core.operator import OperatorModule
+from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
 from jaxtyping import Array, Float, PyTree
 
+from diffbio.configs import require_stochastic_for_dropout
 from diffbio.constants import DEFAULT_DROPOUT_RATE, DEFAULT_NUM_CLASSES
 
 
@@ -38,7 +39,9 @@ class CNNVariantClassifierConfig(OperatorConfig):
         num_channels: Number of input channels (A, C, G, T, quality, strand).
         hidden_channels: Number of channels in each conv layer.
         fc_dims: Dimensions of fully connected layers.
-        dropout_rate: Dropout rate for regularization.
+        dropout_rate: Fully connected dropout rate; 0 (off) by default. A positive rate needs
+            ``stochastic=True`` and a ``stream_name``, and each record's dropout is drawn from
+            that record's key.
     """
 
     num_classes: int = DEFAULT_NUM_CLASSES
@@ -50,12 +53,9 @@ class CNNVariantClassifierConfig(OperatorConfig):
     dropout_rate: float = DEFAULT_DROPOUT_RATE
 
     def __post_init__(self) -> None:
-        """Set stochastic config based on dropout usage."""
-        if self.dropout_rate > 0:
-            object.__setattr__(self, "stochastic", True)
-            if self.stream_name is None:
-                object.__setattr__(self, "stream_name", "dropout")
+        """Validate the configuration."""
         super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class CNNVariantClassifier(OperatorModule):
@@ -133,7 +133,7 @@ class CNNVariantClassifier(OperatorModule):
 
         # Dropout layer
         if config.dropout_rate > 0:
-            self.dropout = nnx.Dropout(rate=config.dropout_rate, rngs=rngs)
+            self.dropout = nnx.Dropout(rate=config.dropout_rate)
         else:
             self.dropout = None
 
@@ -143,11 +143,14 @@ class CNNVariantClassifier(OperatorModule):
     def _features(
         self,
         pileup_image: Float[Array, "batch height width channels"],
+        *,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "batch num_classes"]:
         """Run the CNN feature extractor and classification head.
 
         Args:
             pileup_image: Batch of pileup images (B, H, W, C).
+            rngs: Dropout keys for this call; required to train with dropout.
 
         Returns:
             Logits for each variant class per image (B, num_classes).
@@ -164,37 +167,43 @@ class CNNVariantClassifier(OperatorModule):
             x = fc(x)
             x = nnx.relu(x)
             if self.dropout is not None:
-                x = self.dropout(x)
+                x = self.dropout(x, rngs=rngs)
 
         return self.output_layer(x)
 
     def _classify_single(
         self,
         pileup_image: Float[Array, "height width channels"],
+        *,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "num_classes"]:
         """Classify a single pileup image.
 
         Args:
             pileup_image: Single pileup image (H, W, C).
+            rngs: Dropout keys for this call; required to train with dropout.
 
         Returns:
             Logits for each variant class.
         """
-        return self._features(pileup_image[None, ...])[0]
+        return self._features(pileup_image[None, ...], rngs=rngs)[0]
 
     def classify(
         self,
         pileup_image: Float[Array, "batch height width channels"],
+        *,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "batch num_classes"]:
         """Classify batch of pileup images.
 
         Args:
             pileup_image: Batch of pileup images (B, H, W, C).
+            rngs: Dropout keys for this call; required to train with dropout.
 
         Returns:
             Logits for each variant class per image.
         """
-        return self._features(pileup_image)
+        return self._features(pileup_image, rngs=rngs)
 
     def apply(
         self,
@@ -211,7 +220,8 @@ class CNNVariantClassifier(OperatorModule):
                 - "pileup_image": Pileup images (batch, height, width, channels)
             state: Element state (passed through unchanged)
             metadata: Element metadata (passed through unchanged)
-            key: Unused.
+            key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
+                dropout is off.
             stats: Not used
 
         Returns:
@@ -227,7 +237,8 @@ class CNNVariantClassifier(OperatorModule):
         pileup_image = data["pileup_image"]
 
         # Classify
-        logits = self.classify(pileup_image)
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
+        logits = self.classify(pileup_image, rngs=rngs)
 
         # Build output data
         transformed_data = {

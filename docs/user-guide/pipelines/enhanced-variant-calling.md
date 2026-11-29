@@ -73,7 +73,7 @@ print(f"Quality scores shape: {result['quality_scores'].shape}")  # (100,)
 | `cnn_input_height` | int | 100 | Height of pileup image for CNN |
 | `cnn_hidden_channels` | list[int] | [64, 128, 256] | CNN hidden channels |
 | `cnn_fc_dims` | list[int] | [256, 128] | Fully connected layer dimensions |
-| `cnn_dropout_rate` | float | 0.1 | Dropout rate for CNN classifier |
+| `cnn_dropout_rate` | float | 0.0 | Dropout rate for the CNN classifier, off by default; a positive rate draws the CNN's dropout from its stage of the record's key |
 | `quality_recal_n_components` | int | 3 | GMM components for quality recalibration |
 | `quality_recal_n_features` | int | 4 | Features for quality recalibration |
 | `quality_recal_threshold` | float | 0.5 | Threshold for quality filtering |

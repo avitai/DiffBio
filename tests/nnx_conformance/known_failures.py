@@ -23,4 +23,12 @@ KNOWN_FAILURES: dict[tuple[str, str], str] = {
         "diffbio.operators.drug_discovery.attentive_fp.AttentiveFP",
         "state_holds_arrays",
     ): _DATARAX_STATISTICS,
+    (
+        "diffbio.operators.mapping.neural_mapper.NeuralReadMapper",
+        "state_holds_arrays",
+    ): _DATARAX_STATISTICS,
+    (
+        "diffbio.operators.variant.cnn_classifier.CNNVariantClassifier",
+        "state_holds_arrays",
+    ): _DATARAX_STATISTICS,
 }

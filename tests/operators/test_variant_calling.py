@@ -255,7 +255,7 @@ class TestVariantClassifierConfig:
         assert config.num_classes == 3  # REF, SNV, INDEL
         assert config.hidden_dim == 64
         assert config.num_layers == 2
-        assert config.dropout_rate == 0.1
+        assert config.dropout_rate == 0.0
 
     def test_custom_values(self):
         """Test custom configuration values."""

@@ -4,6 +4,8 @@ These tests define the expected behavior of the CNNVariantClassifier
 operator for DeepVariant-style pileup image classification.
 """
 
+import dataclasses
+
 import jax
 import jax.numpy as jnp
 import pytest
@@ -13,6 +15,7 @@ from diffbio.operators.variant.cnn_classifier import (
     CNNVariantClassifier,
     CNNVariantClassifierConfig,
 )
+from tests.fixtures.datarax_batching import assert_batched_training_differentiates
 
 
 class TestCNNVariantClassifierConfig:
@@ -25,9 +28,14 @@ class TestCNNVariantClassifierConfig:
         assert config.input_height == 100  # coverage depth
         assert config.input_width == 221  # context window
         assert config.num_channels == 6  # A, C, G, T, quality, strand
-        assert config.dropout_rate == 0.1
-        assert config.stochastic is True  # Uses dropout
-        assert config.stream_name == "dropout"  # Required for stochastic
+        assert config.dropout_rate == 0.0
+        assert config.stochastic is False
+        assert config.stream_name is None
+
+    def test_a_positive_dropout_rate_needs_a_stochastic_config(self):
+        """datarax hands a deterministic operator no key, so it could never draw dropout."""
+        with pytest.raises(ValueError, match="stochastic"):
+            CNNVariantClassifierConfig(dropout_rate=0.2)
 
     def test_custom_num_classes(self):
         """Test custom number of classes."""
@@ -63,6 +71,22 @@ class TestCNNVariantClassifier:
             fc_dims=(32,),
             dropout_rate=0.0,  # Disable for deterministic tests
         )
+
+    def test_batched_training_with_dropout_differentiates(self, small_config):
+        """A batch with dropout trains under nnx.value_and_grad with vmap and with scan."""
+
+        def build(strategy: str) -> CNNVariantClassifier:
+            config = dataclasses.replace(
+                small_config,
+                dropout_rate=0.5,
+                stochastic=True,
+                stream_name="dropout",
+                batch_strategy=strategy,
+            )
+            return CNNVariantClassifier(config, rngs=nnx.Rngs(0))
+
+        pileups = jax.random.uniform(jax.random.key(3), (2, 1, 32, 64, 6))
+        assert_batched_training_differentiates(build, {"pileup_image": pileups}, "logits")
 
     def test_initialization(self, rngs, small_config):
         """Test operator initialization."""
@@ -258,7 +282,7 @@ class TestClassifySingleMethod:
         key = jax.random.key(0)
         pileup = jax.random.uniform(key, (32, 64, 6))
 
-        logits = op._classify_single(pileup)
+        logits = op._classify_single(pileup, rngs=nnx.Rngs(dropout=1))
         assert logits.shape == (config.num_classes,)
         assert jnp.isfinite(logits).all()
 
