@@ -24,10 +24,20 @@ from diffbio.operators.assembly.gnn_assembly import (
     GNNAssemblyNavigatorConfig,
 )
 from diffbio.operators.drug_discovery.attentive_fp import AttentiveFP, AttentiveFPConfig
+from diffbio.operators.mapping.neural_mapper import (
+    CrossAttentionLayer,
+    NeuralReadMapper,
+    NeuralReadMapperConfig,
+    TransformerBlock,
+)
 from diffbio.operators.singlecell.communication import (
     CellCommunicationConfig,
     DifferentiableCellCommunication,
     SpatialAttentionGNN,
+)
+from diffbio.operators.variant.cnn_classifier import (
+    CNNVariantClassifier,
+    CNNVariantClassifierConfig,
 )
 
 _DROPOUT = {"has_dropout": True, "rng_streams": ("dropout",)}
@@ -93,6 +103,25 @@ def _molecule_records(key: jax.Array) -> tuple[jax.Array, ...]:
             )
         )
     return tuple(jnp.stack(parts) for parts in zip(*records, strict=True))
+
+
+def _read_and_reference(key: jax.Array) -> tuple[jax.Array, jax.Array]:
+    """One read's and one reference window's embeddings."""
+    k_read, k_ref = jax.random.split(key)
+    return jax.random.normal(k_read, (1, 12, 16)), jax.random.normal(k_ref, (1, 20, 16))
+
+
+def _mapping_records(key: jax.Array) -> tuple[jax.Array, ...]:
+    """Two mapping records: a one-hot read and a one-hot reference window each."""
+    k_read, k_ref = jax.random.split(key)
+    reads = jax.nn.one_hot(jax.random.randint(k_read, (2, 1, 12), 0, 4), 4)
+    references = jax.nn.one_hot(jax.random.randint(k_ref, (2, 1, 20), 0, 4), 4)
+    return reads, references
+
+
+def _pileup_records(key: jax.Array) -> tuple[jax.Array]:
+    """Two records, each one pileup image."""
+    return (jax.random.uniform(key, (2, 1, 16, 16, 6)),)
 
 
 def all_cases() -> dict[str, Case]:
@@ -164,6 +193,53 @@ def all_cases() -> dict[str, Case]:
             ),
             inputs=_communication_records,
             call=_records(("counts", "spatial_graph", "lr_pairs"), "communication_scores"),
+            **_DROPOUT,
+        ),
+        "diffbio.operators.mapping.neural_mapper.CrossAttentionLayer": Case(
+            build=lambda r: CrossAttentionLayer(16, 2, 0.5, rngs=r),
+            inputs=_read_and_reference,
+            is_rowwise=False,
+            **_DROPOUT,
+        ),
+        "diffbio.operators.mapping.neural_mapper.TransformerBlock": Case(
+            build=lambda r: TransformerBlock(16, 2, 0.5, rngs=r),
+            inputs=_read_and_reference,
+            is_rowwise=False,
+            **_DROPOUT,
+        ),
+        "diffbio.operators.mapping.neural_mapper.NeuralReadMapper": Case(
+            build=lambda r: NeuralReadMapper(
+                NeuralReadMapperConfig(
+                    read_length=12,
+                    reference_window=20,
+                    embedding_dim=16,
+                    num_heads=2,
+                    num_layers=1,
+                    dropout_rate=0.5,
+                    stochastic=True,
+                    stream_name="dropout",
+                ),
+                rngs=r,
+            ),
+            inputs=_mapping_records,
+            call=_records(("read", "reference"), "alignment_scores"),
+            **_DROPOUT,
+        ),
+        "diffbio.operators.variant.cnn_classifier.CNNVariantClassifier": Case(
+            build=lambda r: CNNVariantClassifier(
+                CNNVariantClassifierConfig(
+                    input_height=16,
+                    input_width=16,
+                    hidden_channels=(8,),
+                    fc_dims=(8,),
+                    dropout_rate=0.5,
+                    stochastic=True,
+                    stream_name="dropout",
+                ),
+                rngs=r,
+            ),
+            inputs=_pileup_records,
+            call=_records(("pileup_image",), "logits"),
             **_DROPOUT,
         ),
         "diffbio.operators.drug_discovery.attentive_fp.AttentiveFP": Case(

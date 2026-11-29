@@ -52,7 +52,8 @@ class EnhancedVariantCallingPipelineConfig(OperatorConfig):
         cnn_input_height: Height of pileup image for CNN (coverage depth).
         cnn_hidden_channels: Hidden channels for CNN classifier.
         cnn_fc_dims: Fully connected layer dimensions for CNN.
-        cnn_dropout_rate: Dropout rate for CNN classifier.
+        cnn_dropout_rate: Dropout rate for the CNN classifier; 0 (off) by default. A positive rate
+            draws the CNN's dropout from its stage of the record's key.
         quality_recal_n_components: Number of GMM components for quality recalibration.
         quality_recal_n_features: Number of features for quality recalibration.
         quality_recal_threshold: Threshold for quality filtering.
@@ -67,7 +68,7 @@ class EnhancedVariantCallingPipelineConfig(OperatorConfig):
     cnn_input_height: int = 100
     cnn_hidden_channels: tuple[int, ...] = (64, 128, 256)
     cnn_fc_dims: tuple[int, ...] = (256, 128)
-    cnn_dropout_rate: float = 0.1
+    cnn_dropout_rate: float = 0.0
     quality_recal_n_components: int = 3
     quality_recal_n_features: int = 4
     quality_recal_threshold: float = 0.5
@@ -159,6 +160,8 @@ class EnhancedVariantCallingPipeline(OperatorModule):
                 hidden_channels=config.cnn_hidden_channels,
                 fc_dims=config.cnn_fc_dims,
                 dropout_rate=config.cnn_dropout_rate,
+                stochastic=config.cnn_dropout_rate > 0,
+                stream_name="dropout" if config.cnn_dropout_rate > 0 else None,
             ),
             rngs=rngs,
         )

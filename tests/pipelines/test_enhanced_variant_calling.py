@@ -4,10 +4,14 @@ Following TDD principles, these tests define the expected behavior
 of the EnhancedVariantCallingPipeline before implementation.
 """
 
+import dataclasses
+
 import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+
+from tests.fixtures.datarax_batching import assert_batched_training_differentiates
 
 
 class TestEnhancedVariantCallingPipelineConfig:
@@ -98,6 +102,25 @@ class TestEnhancedVariantCallingPipeline:
             "positions": positions,
             "quality": quality,
         }
+
+    def test_cnn_dropout_is_off_by_default(self, config):
+        """The CNN classifier's dropout is opt-in."""
+        assert config.cnn_dropout_rate == 0.0
+
+    def test_batched_training_with_cnn_dropout_differentiates(self, config, sample_data):
+        """A batch with CNN dropout trains under nnx.value_and_grad with vmap and with scan."""
+        from diffbio.pipelines.enhanced_variant_calling import (
+            EnhancedVariantCallingPipeline,
+        )
+
+        def build(strategy: str) -> EnhancedVariantCallingPipeline:
+            dropout_config = dataclasses.replace(
+                config, cnn_dropout_rate=0.5, batch_strategy=strategy
+            )
+            return EnhancedVariantCallingPipeline(dropout_config, rngs=nnx.Rngs(0))
+
+        batch = jax.tree.map(lambda leaf: jnp.stack([leaf, leaf]), sample_data)
+        assert_batched_training_differentiates(build, batch, "logits")
 
     def test_initialization(self, config, rngs):
         """Test pipeline initialization."""

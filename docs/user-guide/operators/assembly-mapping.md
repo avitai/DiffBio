@@ -142,6 +142,7 @@ alignment_probs = result["alignment"]    # Soft alignment matrix
 | `hidden_dim` | int | 128 | Transformer hidden dimension |
 | `n_layers` | int | 4 | Number of transformer layers |
 | `n_heads` | int | 8 | Number of attention heads |
+| `dropout_rate` | float | 0.0 | Attention dropout rate, off by default; a positive rate needs `stochastic=True` and a `stream_name`, and each record's dropout is drawn from that record's key |
 
 ### Neural Mapper Architecture
 

@@ -4,6 +4,8 @@ These tests define the expected behavior of the NeuralReadMapper
 operator for differentiable read-to-reference alignment.
 """
 
+import dataclasses
+
 import jax
 import jax.numpy as jnp
 import pytest
@@ -13,6 +15,7 @@ from diffbio.operators.mapping.neural_mapper import (
     NeuralReadMapper,
     NeuralReadMapperConfig,
 )
+from tests.fixtures.datarax_batching import assert_batched_training_differentiates
 
 
 class TestNeuralReadMapperConfig:
@@ -26,6 +29,12 @@ class TestNeuralReadMapperConfig:
         assert config.embedding_dim == 64
         assert config.num_heads == 4
         assert config.stochastic is False
+        assert config.dropout_rate == 0.0
+
+    def test_a_positive_dropout_rate_needs_a_stochastic_config(self):
+        """datarax hands a deterministic operator no key, so it could never draw dropout."""
+        with pytest.raises(ValueError, match="stochastic"):
+            NeuralReadMapperConfig(dropout_rate=0.2)
 
     def test_custom_read_length(self):
         """Test custom read length."""
@@ -74,6 +83,22 @@ class TestNeuralReadMapper:
         """Test operator initialization."""
         op = NeuralReadMapper(small_config, rngs=rngs)
         assert op is not None
+
+    def test_batched_training_with_dropout_differentiates(self, small_config, sample_data):
+        """A batch with dropout trains under nnx.value_and_grad with vmap and with scan."""
+
+        def build(strategy: str) -> NeuralReadMapper:
+            config = dataclasses.replace(
+                small_config,
+                dropout_rate=0.5,
+                stochastic=True,
+                stream_name="dropout",
+                batch_strategy=strategy,
+            )
+            return NeuralReadMapper(config, rngs=nnx.Rngs(0))
+
+        batch = jax.tree.map(lambda leaf: jnp.stack([leaf, leaf[:, ::-1]]), sample_data)
+        assert_batched_training_differentiates(build, batch, "alignment_scores")
 
     def test_output_contains_alignment_scores(self, rngs, small_config, sample_data):
         """Test that output contains alignment scores."""

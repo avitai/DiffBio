@@ -21,6 +21,7 @@ CNN-based variant classification from pileup images.
 ### Quick Start
 
 ```python
+import jax
 from flax import nnx
 from diffbio.operators.variant import CNNVariantClassifier, CNNVariantClassifierConfig
 
@@ -33,6 +34,8 @@ config = CNNVariantClassifierConfig(
     hidden_channels=(64, 128, 256),      # conv filter sizes
     fc_dims=(256, 128),                  # fully connected dims
     dropout_rate=0.1,
+    stochastic=True,                     # dropout draws from each record's key
+    stream_name="dropout",
 )
 
 # Create operator
@@ -40,8 +43,8 @@ rngs = nnx.Rngs(42)
 classifier = CNNVariantClassifier(config, rngs=rngs)
 
 # Classify variants from pileup
-data = {"pileup_tensor": pileup}  # (n_positions, window_size, num_channels)
-result, state, metadata = classifier.apply(data, {}, None)
+data = {"pileup_image": pileup}  # (batch, height, width, num_channels)
+result, state, metadata = classifier.apply(data, {}, None, jax.random.key(0))
 
 # Get predictions
 logits = result["logits"]              # (n_positions, num_classes)

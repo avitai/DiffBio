@@ -20,8 +20,8 @@ DEFAULT_HIDDEN_DIM_LARGE = 128
 DEFAULT_EMBEDDING_DIM = 64
 """Default embedding dimension for sequence embeddings."""
 
-DEFAULT_DROPOUT_RATE = 0.1
-"""Default dropout rate for regularization."""
+DEFAULT_DROPOUT_RATE = 0.0
+"""Default dropout rate: off. Dropout is an opt-in regulariser; set a rate to enable it."""
 
 DEFAULT_NUM_LAYERS = 2
 """Default number of hidden layers in MLPs."""

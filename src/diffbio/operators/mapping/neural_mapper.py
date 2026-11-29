@@ -16,10 +16,11 @@ from typing import Any
 
 import jax
 import jax.numpy as jnp
+from datarax.core.operator import require_key
 from flax import nnx
 from jaxtyping import Array, Float, PyTree
 
-from diffbio.configs import TemperatureConfig
+from diffbio.configs import TemperatureConfig, require_stochastic_for_dropout
 
 from diffbio.core.base_operators import TemperatureOperator
 
@@ -36,7 +37,9 @@ class NeuralReadMapperConfig(TemperatureConfig):
         embedding_dim: Dimension of sequence embeddings.
         num_heads: Number of attention heads.
         num_layers: Number of transformer layers.
-        dropout_rate: Dropout rate for regularization.
+        dropout_rate: Attention dropout rate; 0 (off) by default. A positive rate needs
+            ``stochastic=True`` and a ``stream_name``, and each record's dropout is drawn from
+            that record's key.
         temperature: Temperature for softmax operations.
     """
 
@@ -45,8 +48,13 @@ class NeuralReadMapperConfig(TemperatureConfig):
     embedding_dim: int = 64
     num_heads: int = 4
     num_layers: int = 4
-    dropout_rate: float = 0.1
+    dropout_rate: float = 0.0
     temperature: float = 1.0
+
+    def __post_init__(self) -> None:
+        """Validate the configuration."""
+        super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class SequenceEncoder(nnx.Module):
@@ -153,21 +161,21 @@ class CrossAttentionLayer(nnx.Module):
             rngs=rngs,
         )
 
-        self.dropout = nnx.Dropout(rate=dropout_rate, rngs=rngs) if dropout_rate > 0 else None
+        self.dropout = nnx.Dropout(rate=dropout_rate) if dropout_rate > 0 else None
 
     def __call__(
         self,
         query: Float[Array, "batch query_len dim"],
         key_value: Float[Array, "batch kv_len dim"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "batch query_len dim"]:
         """Apply cross-attention from read tokens to reference tokens.
 
         Args:
             query: Query embeddings (read).
             key_value: Key/Value embeddings (reference).
-            deterministic: Whether to disable stochastic dropout.
+            rngs: Dropout keys for this call; required to train with dropout.
 
         Returns:
             Attended embeddings.
@@ -199,8 +207,8 @@ class CrossAttentionLayer(nnx.Module):
         attn_probs = jax.nn.softmax(attn_scores, axis=-1)
 
         # Apply dropout to attention
-        if self.dropout is not None and not deterministic:
-            attn_probs = self.dropout(attn_probs)
+        if self.dropout is not None:
+            attn_probs = self.dropout(attn_probs, rngs=rngs)
 
         # Compute attended values
         attended = jnp.einsum("bhqk,bhkd->bhqd", attn_probs, V)
@@ -269,22 +277,20 @@ class TransformerBlock(nnx.Module):
         read_embeddings: Float[Array, "batch read_len dim"],
         ref_embeddings: Float[Array, "batch ref_len dim"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "batch read_len dim"]:
         """Apply transformer block.
 
         Args:
             read_embeddings: Read embeddings.
             ref_embeddings: Reference embeddings.
-            deterministic: If True, disable dropout.
+            rngs: Dropout keys for this call; required to train with dropout.
 
         Returns:
             Transformed read embeddings.
         """
         # Cross-attention with residual
-        attended = self.cross_attention(
-            read_embeddings, ref_embeddings, deterministic=deterministic
-        )
+        attended = self.cross_attention(read_embeddings, ref_embeddings, rngs=rngs)
         x = self.layer_norm1(read_embeddings + attended)
 
         # Feedforward with residual
@@ -389,7 +395,7 @@ class NeuralReadMapper(TemperatureOperator):
         read: Float[Array, "batch read_len 4"],
         reference: Float[Array, "batch ref_len 4"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> tuple[
         Float[Array, "batch ref_len"],
         Float[Array, "batch embedding_dim"],
@@ -399,7 +405,7 @@ class NeuralReadMapper(TemperatureOperator):
         Args:
             read: One-hot encoded read.
             reference: One-hot encoded reference.
-            deterministic: If True, disable dropout.
+            rngs: Dropout keys for this call; required to train with dropout.
 
         Returns:
             Tuple of (position scores, read summary embedding).
@@ -410,7 +416,7 @@ class NeuralReadMapper(TemperatureOperator):
 
         # Apply transformer layers
         for layer in self.transformer_layers:
-            read_emb = layer(read_emb, ref_emb, deterministic=deterministic)
+            read_emb = layer(read_emb, ref_emb, rngs=rngs)
 
         # Global read representation (mean pooling)
         read_summary = jnp.mean(read_emb, axis=1)  # (batch, dim)
@@ -437,7 +443,8 @@ class NeuralReadMapper(TemperatureOperator):
                 - "reference": One-hot encoded reference (batch, ref_len, 4)
             state: Element state (passed through unchanged)
             metadata: Element metadata (passed through unchanged)
-            key: Unused.
+            key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
+                dropout is off.
             stats: Not used
 
         Returns:
@@ -457,10 +464,8 @@ class NeuralReadMapper(TemperatureOperator):
         reference = data["reference"]
 
         # Compute alignment scores
-        deterministic = not self.config.stochastic
-        scores, read_summary = self.compute_alignment_scores(
-            read, reference, deterministic=deterministic
-        )
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
+        scores, read_summary = self.compute_alignment_scores(read, reference, rngs=rngs)
 
         # Position probabilities via softmax
         # Use inherited _temperature property from TemperatureOperator

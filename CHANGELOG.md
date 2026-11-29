@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raised `TraceContextError` before (#53). A positive `dropout_rate` needs `stochastic=True` and
   a `stream_name`, refused at construction otherwise; `create_property_predictor`,
   `create_admet_predictor` and `create_attentive_fp` take `stream_name` for it.
+- **Breaking.** `NeuralReadMapper` and `CNNVariantClassifier` draw their dropout from the record's
+  key datarax passes to `apply`, so they train under `jax.vmap` and `jax.lax.scan` where they
+  raised `TraceContextError` before. The mapper's `CrossAttentionLayer`, `TransformerBlock` and
+  `compute_alignment_scores` take `rngs` in place of `deterministic`, and the classifier's
+  `classify` takes `rngs`; `.eval()` turns dropout off. Dropout is off by default:
+  `NeuralReadMapperConfig.dropout_rate`, `diffbio.constants.DEFAULT_DROPOUT_RATE` (read by
+  `CNNVariantClassifierConfig` and `VariantClassifierConfig`) and
+  `EnhancedVariantCallingPipelineConfig.cnn_dropout_rate` move from 0.1 to 0.0. A positive rate on
+  `CNNVariantClassifierConfig` needs `stochastic=True` and a `stream_name`, refused at construction
+  where it set them silently before; the enhanced pipeline sets them for its CNN.
 
 ## [0.1.12] - 2026-12-11
 
