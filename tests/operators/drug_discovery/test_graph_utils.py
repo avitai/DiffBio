@@ -92,14 +92,16 @@ def test_initialize_graph_encoder_from_config_fails_fast_for_missing_fields():
 
 def test_build_optional_dropout_omits_zero_rate():
     """Skip dropout modules when the configured rate is non-positive."""
-    assert build_optional_dropout(0.0, rngs=nnx.Rngs(3)) is None
+    assert build_optional_dropout(0.0) is None
 
 
-def test_build_optional_dropout_builds_positive_rate_dropout():
-    """Create a reusable dropout module for positive rates."""
-    dropout = build_optional_dropout(0.25, rngs=nnx.Rngs(4))
+def test_build_optional_dropout_holds_no_rng_stream():
+    """A positive rate builds a dropout that takes its key at call time and holds none."""
+    dropout = build_optional_dropout(0.25)
 
     assert isinstance(dropout, nnx.Dropout)
+    assert dropout.rate == 0.25
+    assert jax.tree.leaves(nnx.state(dropout, nnx.RngState)) == []
 
 
 # --- graph_readout -----------------------------------------------------------------------------

@@ -51,12 +51,21 @@ class TestADMETConfig:
             num_message_passing_steps=4,
             num_tasks=10,
             dropout_rate=0.2,
+            stochastic=True,
+            stream_name="dropout",
         )
 
         assert config.hidden_dim == 256
         assert config.num_message_passing_steps == 4
         assert config.num_tasks == 10
         assert config.dropout_rate == 0.2
+
+    def test_a_positive_dropout_rate_needs_a_stochastic_config(self):
+        """datarax hands a deterministic operator no key, so it could never draw dropout."""
+        from diffbio.operators.drug_discovery.admet_predictor import ADMETConfig
+
+        with pytest.raises(ValueError, match="stochastic"):
+            ADMETConfig(dropout_rate=0.2)
 
     def test_config_task_names(self):
         """Test that ADMET task names are available."""

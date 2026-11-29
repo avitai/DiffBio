@@ -84,6 +84,7 @@ afp = create_attentive_fp(
     num_layers=3,
     num_timesteps=2,
     dropout_rate=0.1,
+    stream_name="dropout",  # dropout draws from each record's key
     seed=42,
 )
 
@@ -322,6 +323,7 @@ afp_model = create_attentive_fp(
     out_dim=128,
     num_layers=2,
     dropout_rate=0.2,
+    stream_name="dropout",
     seed=42,
 )
 

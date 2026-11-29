@@ -94,11 +94,15 @@ def initialize_graph_encoder_from_config(
     )
 
 
-def build_optional_dropout(rate: float, *, rngs: nnx.Rngs) -> nnx.Dropout | None:
-    """Create a dropout module only when the configured rate is positive."""
+def build_optional_dropout(rate: float) -> nnx.Dropout | None:
+    """Create a dropout module only when the configured rate is positive.
+
+    The module holds no RNG stream: it takes its key at call time (``rngs=``), so an operator
+    batched by datarax draws each record's dropout from that record's key.
+    """
     if rate <= 0:
         return None
-    return nnx.Dropout(rate=rate, rngs=rngs)
+    return nnx.Dropout(rate=rate)
 
 
 def unpack_graph_inputs(data: Mapping[str, Any]) -> tuple[Any, Any, Any, Any]:
@@ -117,6 +121,7 @@ def graph_readout(
     *,
     aggregation: Literal["sum", "mean"] = "mean",
     dropout: nnx.Dropout | None = None,
+    rngs: nnx.Rngs | None = None,
 ) -> jnp.ndarray:
     """Encode a graph and pool its node states into one graph-level representation.
 
@@ -143,6 +148,7 @@ def graph_readout(
         aggregation: ``"mean"`` to divide by the number of unmasked atoms, ``"sum"`` to total
             them.
         dropout: Optional dropout applied to the pooled representation.
+        rngs: The dropout's keys for this call; required to train with dropout.
 
     Returns:
         The pooled graph representation, of shape ``(hidden_dim,)``.
@@ -170,7 +176,7 @@ def graph_readout(
         graph_repr = graph_repr / jnp.maximum(atom_count, 1)
 
     if dropout is not None:
-        graph_repr = dropout(graph_repr)
+        graph_repr = dropout(graph_repr, rngs=rngs)
     return graph_repr
 
 

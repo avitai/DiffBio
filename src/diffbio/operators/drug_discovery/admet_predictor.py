@@ -20,9 +20,10 @@ import jax
 import jax.numpy as jnp
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
-from datarax.core.operator import OperatorModule
+from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
 
+from diffbio.configs import require_stochastic_for_dropout
 from diffbio.operators.drug_discovery._graph_utils import (
     build_optional_dropout,
     graph_readout,
@@ -106,7 +107,9 @@ class ADMETConfig(OperatorConfig):
         hidden_dim: Hidden dimension for message passing (default: 300).
         num_message_passing_steps: Number of D-MPNN iterations (default: 3).
         num_tasks: Number of ADMET prediction tasks (default: 22).
-        dropout_rate: Dropout rate for regularization (default: 0.0).
+        dropout_rate: Readout and feed-forward dropout rate; 0 (off) by default. A positive
+            rate needs ``stochastic=True`` and a ``stream_name``, and each record's dropout is
+            drawn from that record's key.
         in_features: Number of input node features (default: `DEFAULT_ATOM_FEATURES`, the
             graph builder's width).
         num_edge_features: Number of edge features (default: `DEFAULT_BOND_FEATURES`).
@@ -127,6 +130,11 @@ class ADMETConfig(OperatorConfig):
     ffn_num_layers: int = 2
     apply_task_activations: bool = False
     aggregation: Literal["sum", "mean"] = "mean"
+
+    def __post_init__(self) -> None:
+        """Validate the configuration."""
+        super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class ADMETPredictor(OperatorModule):
@@ -201,14 +209,14 @@ class ADMETPredictor(OperatorModule):
         self.task_heads = nnx.List(task_heads)
 
         # Dropout
-        self.dropout = build_optional_dropout(config.dropout_rate, rngs=rngs)
+        self.dropout = build_optional_dropout(config.dropout_rate)
 
     def apply(
         self,
         data: dict[str, Any],
         state: dict[str, Any],
         metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
+        key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,  # noqa: ARG002
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
         """Predict ADMET properties from molecular graph.
@@ -221,7 +229,8 @@ class ADMETPredictor(OperatorModule):
                 - node_mask: (num_nodes,) mask for valid nodes
             state: Per-element state (passed through).
             metadata: Optional metadata.
-            key: Unused.
+            key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
+                dropout is off.
             stats: Optional statistics dictionary.
 
         Returns:
@@ -230,10 +239,15 @@ class ADMETPredictor(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
-        del key, stats  # Unused
+        del stats  # Unused
 
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
         graph_repr = graph_readout(
-            data, self.encoder, aggregation=self.config.aggregation, dropout=self.dropout
+            data,
+            self.encoder,
+            aggregation=self.config.aggregation,
+            dropout=self.dropout,
+            rngs=rngs,
         )
 
         h = graph_repr
@@ -273,6 +287,7 @@ def create_admet_predictor(
     hidden_dim: int = 300,
     num_layers: int = 3,
     dropout_rate: float = 0.0,
+    stream_name: str | None = None,
     seed: int = 42,
 ) -> ADMETPredictor:
     """Create an ADMET predictor with standard configuration.
@@ -280,7 +295,9 @@ def create_admet_predictor(
     Args:
         hidden_dim: Hidden dimension for message passing.
         num_layers: Number of message passing steps.
-        dropout_rate: Dropout rate.
+        dropout_rate: Dropout rate; a positive rate needs ``stream_name``.
+        stream_name: The RNG stream dropout draws from (for example ``"dropout"``); setting it
+            makes the operator stochastic.
         seed: Random seed.
 
     Returns:
@@ -290,5 +307,7 @@ def create_admet_predictor(
         hidden_dim=hidden_dim,
         num_message_passing_steps=num_layers,
         dropout_rate=dropout_rate,
+        stochastic=stream_name is not None,
+        stream_name=stream_name,
     )
     return ADMETPredictor(config, rngs=nnx.Rngs(seed))

@@ -11,9 +11,10 @@ from typing import Any, Literal
 import jax
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
-from datarax.core.operator import OperatorModule
+from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
 
+from diffbio.configs import require_stochastic_for_dropout
 from diffbio.operators.drug_discovery._graph_utils import (
     build_optional_dropout,
     graph_readout,
@@ -34,7 +35,9 @@ class MolecularPropertyConfig(OperatorConfig):
         hidden_dim: Hidden dimension for message passing layers.
         num_message_passing_steps: Number of message passing iterations.
         num_output_tasks: Number of prediction tasks (multi-task learning).
-        dropout_rate: Dropout rate for regularization.
+        dropout_rate: Readout and feed-forward dropout rate; 0 (off) by default. A positive
+            rate needs ``stochastic=True`` and a ``stream_name``, and each record's dropout is
+            drawn from that record's key.
         in_features: Number of input node features (default: `DEFAULT_ATOM_FEATURES`, the
             graph builder's width).
         num_edge_features: Number of edge/bond features (default: `DEFAULT_BOND_FEATURES`).
@@ -49,6 +52,11 @@ class MolecularPropertyConfig(OperatorConfig):
     in_features: int = DEFAULT_ATOM_FEATURES
     num_edge_features: int = DEFAULT_BOND_FEATURES
     aggregation: Literal["sum", "mean"] = "mean"
+
+    def __post_init__(self) -> None:
+        """Validate the configuration."""
+        super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class MolecularPropertyPredictor(OperatorModule):
@@ -96,7 +104,7 @@ class MolecularPropertyPredictor(OperatorModule):
         )
         self.output_layer = nnx.Linear(config.hidden_dim, config.num_output_tasks, rngs=rngs)
 
-        self.dropout = build_optional_dropout(config.dropout_rate, rngs=rngs)
+        self.dropout = build_optional_dropout(config.dropout_rate)
 
     def apply(
         self,
@@ -116,7 +124,8 @@ class MolecularPropertyPredictor(OperatorModule):
                 - node_mask: (num_nodes,) mask for valid nodes
             state: Per-element state (passed through).
             metadata: Optional metadata.
-            key: Unused.
+            key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
+                dropout is off.
             stats: Optional statistics dictionary.
 
         Returns:
@@ -125,8 +134,13 @@ class MolecularPropertyPredictor(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
         graph_repr = graph_readout(
-            data, self.encoder, aggregation=self.config.aggregation, dropout=self.dropout
+            data,
+            self.encoder,
+            aggregation=self.config.aggregation,
+            dropout=self.dropout,
+            rngs=rngs,
         )
 
         # Feed-forward prediction
@@ -149,6 +163,7 @@ def create_property_predictor(
     num_layers: int = 3,
     num_tasks: int = 1,
     dropout_rate: float = 0.0,
+    stream_name: str | None = None,
     seed: int = 42,
 ) -> MolecularPropertyPredictor:
     """Create a molecular property predictor.
@@ -157,7 +172,9 @@ def create_property_predictor(
         hidden_dim: Hidden dimension for message passing.
         num_layers: Number of message passing steps.
         num_tasks: Number of prediction tasks.
-        dropout_rate: Dropout rate.
+        dropout_rate: Dropout rate; a positive rate needs ``stream_name``.
+        stream_name: The RNG stream dropout draws from (for example ``"dropout"``); setting it
+            makes the operator stochastic.
         seed: Random seed.
 
     Returns:
@@ -168,5 +185,7 @@ def create_property_predictor(
         num_message_passing_steps=num_layers,
         num_output_tasks=num_tasks,
         dropout_rate=dropout_rate,
+        stochastic=stream_name is not None,
+        stream_name=stream_name,
     )
     return MolecularPropertyPredictor(config, rngs=nnx.Rngs(seed))

@@ -201,7 +201,7 @@ graph_repr = result["graph_representation"]  # (hidden_dim,)
 | `hidden_dim` | int | 300 | Hidden dimension for message passing |
 | `num_message_passing_steps` | int | 3 | Number of message passing iterations |
 | `num_output_tasks` | int | 1 | Number of prediction tasks (multi-task) |
-| `dropout_rate` | float | 0.0 | Dropout rate for regularization |
+| `dropout_rate` | float | 0.0 | Dropout rate; a positive rate needs `stochastic=True` and a `stream_name`, and each record's dropout is drawn from that record's key |
 | `in_features` | int | `DEFAULT_ATOM_FEATURES` | Input node features (the graph builder's width) |
 | `num_edge_features` | int | `DEFAULT_BOND_FEATURES` | Number of bond features (the graph builder's width) |
 
@@ -257,6 +257,8 @@ config = ADMETConfig(
     num_message_passing_steps=3,
     num_tasks=22,  # Standard TDC benchmark
     dropout_rate=0.1,
+    stochastic=True,  # dropout draws from each record's key
+    stream_name="dropout",
 )
 admet = ADMETPredictor(config, rngs=nnx.Rngs(42))
 
@@ -301,7 +303,7 @@ print(f"BBB permeability: {predictions[6]:.3f}")  # BBB_Martins is index 6
 | `hidden_dim` | int | 300 | Hidden dimension for message passing |
 | `num_message_passing_steps` | int | 3 | D-MPNN iterations |
 | `num_tasks` | int | 22 | Number of ADMET tasks |
-| `dropout_rate` | float | 0.0 | Dropout for regularization |
+| `dropout_rate` | float | 0.0 | Dropout rate; a positive rate needs `stochastic=True` and a `stream_name`, and each record's dropout is drawn from that record's key |
 | `ffn_hidden_dim` | int | None | FFN hidden dim (defaults to hidden_dim) |
 | `ffn_num_layers` | int | 2 | Number of FFN layers |
 | `apply_task_activations` | bool | False | Apply sigmoid for classification tasks |
@@ -466,7 +468,7 @@ print(f"Top 5 important atom indices: {top_atoms}")
 | `out_dim` | int | 200 | Output fingerprint dimension |
 | `num_layers` | int | 2 | Atom-level attention layers |
 | `num_timesteps` | int | 2 | Molecule-level GRU iterations |
-| `dropout_rate` | float | 0.0 | Dropout for regularization |
+| `dropout_rate` | float | 0.0 | Dropout rate; a positive rate needs `stochastic=True` and a `stream_name`, and each record's dropout is drawn from that record's key |
 | `in_features` | int | `DEFAULT_ATOM_FEATURES` | Input node features (the graph builder's width) |
 | `edge_dim` | int | `DEFAULT_BOND_FEATURES` | Edge feature dimension (the graph builder's width) |
 | `negative_slope` | float | 0.2 | LeakyReLU negative slope |
