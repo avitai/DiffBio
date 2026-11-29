@@ -23,9 +23,10 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
-from datarax.core.operator import OperatorModule
+from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
 
+from diffbio.configs import require_stochastic_for_dropout
 from diffbio.operators.drug_discovery._graph_utils import (
     build_optional_dropout,
 )
@@ -43,6 +44,8 @@ class _AttentiveFPArchitectureConfig:
     out_dim: int = 200
     num_layers: int = 2
     num_timesteps: int = 2
+    # Dropout on the atom and fingerprint states; 0 (off) by default. A positive rate needs
+    # stochastic=True and a stream_name, and each record's dropout is drawn from its key.
     dropout_rate: float = 0.0
 
 
@@ -77,6 +80,7 @@ class AttentiveFPConfig(
             raise ValueError("num_timesteps must be positive.")
         if not 0.0 <= self.dropout_rate < 1.0:
             raise ValueError("dropout_rate must be in [0.0, 1.0).")
+        require_stochastic_for_dropout(self, self.dropout_rate)
         if self.in_features <= 0:
             raise ValueError("in_features must be positive.")
         if self.edge_dim < 0:
@@ -281,14 +285,14 @@ class AttentiveFP(OperatorModule):
         self.output_proj = nnx.Linear(config.hidden_dim, config.out_dim, rngs=rngs)
 
         # Dropout
-        self.dropout = build_optional_dropout(config.dropout_rate, rngs=rngs)
+        self.dropout = build_optional_dropout(config.dropout_rate)
 
     def apply(
         self,
         data: dict[str, Any],
         state: dict[str, Any],
         metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
+        key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,  # noqa: ARG002
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
         """Compute AttentiveFP molecular fingerprint.
@@ -301,7 +305,8 @@ class AttentiveFP(OperatorModule):
                 - node_mask: (num_nodes,) optional mask for valid nodes
             state: Per-element state (passed through).
             metadata: Optional metadata.
-            key: Unused.
+            key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
+                dropout is off.
             stats: Optional statistics dictionary.
 
         Returns:
@@ -310,7 +315,8 @@ class AttentiveFP(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
-        del key, stats  # Unused
+        del stats  # Unused
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
 
         node_features = data["node_features"]
         adjacency = data["adjacency"]
@@ -321,7 +327,7 @@ class AttentiveFP(OperatorModule):
         h = self.input_proj(node_features)  # (N, hidden_dim)
 
         if self.dropout is not None:
-            h = self.dropout(h)
+            h = self.dropout(h, rngs=rngs)
 
         # Collect attention weights for interpretability
         all_attention_weights = []
@@ -333,7 +339,7 @@ class AttentiveFP(OperatorModule):
             all_attention_weights.append(attn_weights)
 
             if self.dropout is not None:
-                h_new = self.dropout(h_new)
+                h_new = self.dropout(h_new, rngs=rngs)
 
             # GRU update: h_new is input, h is hidden state
             # GRUCell returns (new_carry, output) tuple - we use new_carry as next h
@@ -364,7 +370,7 @@ class AttentiveFP(OperatorModule):
         fingerprint = self.output_proj(mol_repr)
 
         if self.dropout is not None:
-            fingerprint = self.dropout(fingerprint)
+            fingerprint = self.dropout(fingerprint, rngs=rngs)
 
         result = {
             **data,
@@ -382,6 +388,7 @@ def create_attentive_fp(
     num_layers: int = 2,
     num_timesteps: int = 2,
     dropout_rate: float = 0.0,
+    stream_name: str | None = None,
     seed: int = 42,
 ) -> AttentiveFP:
     """Create an AttentiveFP operator.
@@ -391,7 +398,9 @@ def create_attentive_fp(
         out_dim: Output fingerprint dimension.
         num_layers: Number of atom-level attention layers.
         num_timesteps: Number of molecule-level GRU iterations.
-        dropout_rate: Dropout rate.
+        dropout_rate: Dropout rate; a positive rate needs ``stream_name``.
+        stream_name: The RNG stream dropout draws from (for example ``"dropout"``); setting it
+            makes the operator stochastic.
         seed: Random seed.
 
     Returns:
@@ -403,5 +412,7 @@ def create_attentive_fp(
         num_layers=num_layers,
         num_timesteps=num_timesteps,
         dropout_rate=dropout_rate,
+        stochastic=stream_name is not None,
+        stream_name=stream_name,
     )
     return AttentiveFP(config, rngs=nnx.Rngs(seed))

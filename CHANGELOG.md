@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needs `stochastic=True` and a `stream_name`: a config with a positive rate and
   `stochastic=False` is refused at construction. `DifferentiableCellCommunication`'s rate now
   applies in training; it was passed `deterministic=True` and never dropped out.
+- **Breaking.** `MolecularPropertyPredictor`, `ADMETPredictor` and `AttentiveFP` draw their own
+  dropout from the record's key datarax passes to `apply`: `build_optional_dropout(rate)` takes
+  no `rngs` and builds a dropout that holds no key, and `graph_readout` takes `rngs` at call
+  time. `AttentiveFP` with dropout now trains under `jax.vmap` and `jax.lax.scan` where it
+  raised `TraceContextError` before (#53). A positive `dropout_rate` needs `stochastic=True` and
+  a `stream_name`, refused at construction otherwise; `create_property_predictor`,
+  `create_admet_predictor` and `create_attentive_fp` take `stream_name` for it.
 
 ## [0.1.12] - 2026-12-11
 

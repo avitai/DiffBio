@@ -23,6 +23,7 @@ from diffbio.operators.assembly.gnn_assembly import (
     GNNAssemblyNavigator,
     GNNAssemblyNavigatorConfig,
 )
+from diffbio.operators.drug_discovery.attentive_fp import AttentiveFP, AttentiveFPConfig
 from diffbio.operators.singlecell.communication import (
     CellCommunicationConfig,
     DifferentiableCellCommunication,
@@ -73,6 +74,24 @@ def _communication_records(key: jax.Array) -> tuple[jax.Array, ...]:
         spatial_graph = jax.random.randint(k_edges, (2, 30), 0, 15)
         lr_pairs = jnp.array([[0, 1], [2, 3], [4, 5]])
         records.append((counts, spatial_graph, lr_pairs))
+    return tuple(jnp.stack(parts) for parts in zip(*records, strict=True))
+
+
+def _molecule_records(key: jax.Array) -> tuple[jax.Array, ...]:
+    """Two molecular graphs: atom features, a chain adjacency, bond features and an atom mask."""
+    n_atoms = 6
+    chain = jnp.eye(n_atoms, k=1) + jnp.eye(n_atoms, k=-1)
+    records = []
+    for k in jax.random.split(key, 2):
+        k_atoms, k_bonds = jax.random.split(k)
+        records.append(
+            (
+                jax.random.uniform(k_atoms, (n_atoms, 4)),
+                chain,
+                jax.random.uniform(k_bonds, (n_atoms, n_atoms, 4)),
+                jnp.ones(n_atoms),
+            )
+        )
     return tuple(jnp.stack(parts) for parts in zip(*records, strict=True))
 
 
@@ -145,6 +164,25 @@ def all_cases() -> dict[str, Case]:
             ),
             inputs=_communication_records,
             call=_records(("counts", "spatial_graph", "lr_pairs"), "communication_scores"),
+            **_DROPOUT,
+        ),
+        "diffbio.operators.drug_discovery.attentive_fp.AttentiveFP": Case(
+            build=lambda r: AttentiveFP(
+                AttentiveFPConfig(
+                    hidden_dim=16,
+                    out_dim=8,
+                    in_features=4,
+                    edge_dim=4,
+                    dropout_rate=0.5,
+                    stochastic=True,
+                    stream_name="dropout",
+                ),
+                rngs=r,
+            ),
+            inputs=_molecule_records,
+            call=_records(
+                ("node_features", "adjacency", "edge_features", "node_mask"), "fingerprint"
+            ),
             **_DROPOUT,
         ),
     }

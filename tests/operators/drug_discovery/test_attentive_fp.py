@@ -4,10 +4,14 @@ Tests the attention-based graph fingerprint operator following
 the AttentiveFP architecture from Xiong et al. 2019.
 """
 
+import dataclasses
+
 import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+
+from tests.fixtures.datarax_batching import assert_batched_training_differentiates
 
 
 class TestAttentiveFPConfigImport:
@@ -54,6 +58,8 @@ class TestAttentiveFPConfig:
             num_layers=3,
             num_timesteps=3,
             dropout_rate=0.2,
+            stochastic=True,
+            stream_name="dropout",
         )
 
         assert config.hidden_dim == 128
@@ -75,6 +81,13 @@ class TestAttentiveFPConfig:
 
         with pytest.raises(ValueError, match="dropout_rate"):
             AttentiveFPConfig(dropout_rate=1.0)
+
+    def test_a_positive_dropout_rate_needs_a_stochastic_config(self):
+        """datarax hands a deterministic operator no key, so it could never draw dropout."""
+        from diffbio.operators.drug_discovery.attentive_fp import AttentiveFPConfig
+
+        with pytest.raises(ValueError, match="stochastic"):
+            AttentiveFPConfig(dropout_rate=0.2)
 
     def test_invalid_edge_dim_rejected(self):
         """Edge dimension cannot be negative."""
@@ -163,6 +176,23 @@ class TestAttentiveFP:
 
         # Should have attention weights
         assert "attention_weights" in result
+
+    def test_batched_training_with_dropout_differentiates(self, config, sample_data):
+        """A batch with dropout trains under nnx.value_and_grad with vmap and with scan."""
+        from diffbio.operators.drug_discovery.attentive_fp import AttentiveFP
+
+        def build(strategy: str) -> AttentiveFP:
+            dropout_config = dataclasses.replace(
+                config,
+                dropout_rate=0.5,
+                stochastic=True,
+                stream_name="dropout",
+                batch_strategy=strategy,
+            )
+            return AttentiveFP(dropout_config, rngs=nnx.Rngs(0))
+
+        batch = jax.tree.map(lambda leaf: jnp.stack([leaf, leaf * 0.5]), sample_data)
+        assert_batched_training_differentiates(build, batch, "fingerprint")
 
     def test_preserves_input_data(self, attentive_fp, sample_data):
         """Test that input data is preserved in output."""

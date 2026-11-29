@@ -238,6 +238,14 @@ class TestMolecularPropertyPredictor:
         assert config.hidden_dim == 300
         assert config.num_message_passing_steps == 3
         assert config.num_output_tasks == 1
+        assert config.dropout_rate == 0.0
+
+    def test_a_positive_dropout_rate_needs_a_stochastic_config(self):
+        """datarax hands a deterministic operator no key, so it could never draw dropout."""
+        from diffbio.operators.drug_discovery import MolecularPropertyConfig
+
+        with pytest.raises(ValueError, match="stochastic"):
+            MolecularPropertyConfig(dropout_rate=0.2)
 
     def test_initialization(self):
         """Test operator initialization."""
