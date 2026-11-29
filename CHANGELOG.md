@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The sibling dependencies are pinned exactly, where each was a floor: `avitai-artifex==0.1.15`,
+  `calibrax==0.1.24` (floor 0.1.17), `datarax==0.1.17`, `opifex==0.2.14` (floor 0.2.10) and
+  `substrax==0.1.40` (floor 0.1.25). The lock moves flax 0.12.9 to 0.12.12 and scikit-learn
+  1.8.0 to 1.9.1 with them.
 - `.python-version` pins 3.12, the oldest Python the package supports, so `./setup.sh` and
   any uv command without `--python` build on it rather than on the newest interpreter
   installed (a free-threaded 3.14 on one development machine).
