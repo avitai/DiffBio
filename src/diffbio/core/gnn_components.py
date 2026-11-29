@@ -143,7 +143,7 @@ class GraphAttentionLayer(nnx.Module):
             rngs=rngs,
         )
 
-        self.dropout = nnx.Dropout(rate=dropout_rate, rngs=rngs) if dropout_rate > 0 else None
+        self.dropout = nnx.Dropout(rate=dropout_rate) if dropout_rate > 0 else None
 
     @property
     def num_heads(self) -> int:
@@ -166,7 +166,7 @@ class GraphAttentionLayer(nnx.Module):
         edge_index: Int[Array, "2 n_edges"],
         edge_features: Float[Array, "n_edges edge_features"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "n_nodes out_features"]:
         """Run one graph-attention update step.
 
@@ -174,7 +174,8 @@ class GraphAttentionLayer(nnx.Module):
             node_features: Node feature matrix of shape ``(n_nodes, in_features)``.
             edge_index: Edge indices ``(source, target)`` of shape ``(2, n_edges)``.
             edge_features: Edge feature matrix of shape ``(n_edges, edge_features)``.
-            deterministic: Whether to disable stochastic dropout.
+            rngs: Dropout keys for this call; required to train with dropout. In eval mode
+                (``.eval()``) dropout is off and no key is needed.
 
         Returns:
             Updated node features of shape ``(n_nodes, out_features)``.
@@ -231,8 +232,8 @@ class GraphAttentionLayer(nnx.Module):
         attn_probs = attn_exp / attn_sum[targets]  # (n_edges, num_heads)
 
         # Apply dropout
-        if self.dropout is not None and not deterministic:
-            attn_probs = self.dropout(attn_probs)
+        if self.dropout is not None:
+            attn_probs = self.dropout(attn_probs, rngs=rngs)
 
         # Weighted sum of values
         weighted_values = attn_probs[:, :, None] * value_sources  # (n_edges, num_heads, head_dim)
@@ -316,7 +317,7 @@ class GraphAttentionBlock(nnx.Module):
         edge_index: Int[Array, "2 n_edges"],
         edge_features: Float[Array, "n_edges edge_features"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "n_nodes hidden_dim"]:
         """Apply the GNN block.
 
@@ -324,15 +325,14 @@ class GraphAttentionBlock(nnx.Module):
             node_features: Node features of shape ``(n_nodes, hidden_dim)``.
             edge_index: Edge indices of shape ``(2, n_edges)``.
             edge_features: Edge features of shape ``(n_edges, edge_features)``.
-            deterministic: If True, disable dropout.
+            rngs: Dropout keys for this call; required to train with dropout. In eval mode
+                (``.eval()``) dropout is off and no key is needed.
 
         Returns:
             Updated node features of shape ``(n_nodes, hidden_dim)``.
         """
         # Attention with residual
-        attended = self.attention(
-            node_features, edge_index, edge_features, deterministic=deterministic
-        )
+        attended = self.attention(node_features, edge_index, edge_features, rngs=rngs)
         x = self.layer_norm1(node_features + attended)
 
         # Feedforward with residual
@@ -438,7 +438,7 @@ class GATv2Layer(nnx.Module):
             rngs=rngs,
         )
 
-        self.dropout = nnx.Dropout(rate=dropout_rate, rngs=rngs) if dropout_rate > 0 else None
+        self.dropout = nnx.Dropout(rate=dropout_rate) if dropout_rate > 0 else None
 
     @property
     def num_heads(self) -> int:
@@ -463,7 +463,7 @@ class GATv2Layer(nnx.Module):
         edge_index: Int[Array, "2 n_edges"],
         edge_features: Float[Array, "n_edges edge_features"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "n_nodes out_features"]:
         """Run one GATv2 attention update step.
 
@@ -471,7 +471,8 @@ class GATv2Layer(nnx.Module):
             node_features: Node feature matrix ``(n_nodes, in_features)``.
             edge_index: Edge indices ``(source, target)`` of shape ``(2, n_edges)``.
             edge_features: Edge feature matrix ``(n_edges, edge_features)``.
-            deterministic: Whether to disable stochastic dropout.
+            rngs: Dropout keys for this call; required to train with dropout. In eval mode
+                (``.eval()``) dropout is off and no key is needed.
 
         Returns:
             Updated node features of shape ``(n_nodes, out_features)``.
@@ -518,8 +519,8 @@ class GATv2Layer(nnx.Module):
         attn_probs = attn_exp / attn_sum[targets]  # (n_edges, num_heads)
 
         # Apply dropout
-        if self.dropout is not None and not deterministic:
-            attn_probs = self.dropout(attn_probs)
+        if self.dropout is not None:
+            attn_probs = self.dropout(attn_probs, rngs=rngs)
 
         # Value aggregation
         values = self.value_proj(node_features).reshape(n_nodes, self.num_heads, self.head_dim)
@@ -603,7 +604,7 @@ class GATv2Block(nnx.Module):
         edge_index: Int[Array, "2 n_edges"],
         edge_features: Float[Array, "n_edges edge_features"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "n_nodes hidden_dim"]:
         """Apply the GATv2 block.
 
@@ -611,15 +612,14 @@ class GATv2Block(nnx.Module):
             node_features: Node features ``(n_nodes, hidden_dim)``.
             edge_index: Edge indices ``(2, n_edges)``.
             edge_features: Edge features ``(n_edges, edge_features)``.
-            deterministic: If True, disable dropout.
+            rngs: Dropout keys for this call; required to train with dropout. In eval mode
+                (``.eval()``) dropout is off and no key is needed.
 
         Returns:
             Updated node features ``(n_nodes, hidden_dim)``.
         """
         # Attention with residual
-        attended = self.attention(
-            node_features, edge_index, edge_features, deterministic=deterministic
-        )
+        attended = self.attention(node_features, edge_index, edge_features, rngs=rngs)
         x = self.layer_norm1(node_features + attended)
 
         # Feedforward with residual

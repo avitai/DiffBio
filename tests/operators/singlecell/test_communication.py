@@ -11,6 +11,9 @@ import jax.numpy as jnp
 import pytest
 from flax import nnx
 
+from tests.fixtures.datarax_batching import (
+    assert_batched_training_differentiates,
+)
 from diffbio.operators.singlecell.communication import (
     CellCommunicationConfig,
     DifferentiableCellCommunication,
@@ -318,7 +321,7 @@ class TestCellCommunicationConfig:
         assert config.edge_features_dim == 8
         assert config.num_gnn_layers == 2
         assert config.n_pathways == 20
-        assert config.dropout_rate == 0.1
+        assert config.dropout_rate == 0.0
         assert config.stochastic is False
 
     def test_custom_hidden_dim(self) -> None:
@@ -335,6 +338,11 @@ class TestCellCommunicationConfig:
         """dropout_rate must be a valid probability."""
         with pytest.raises(ValueError, match="dropout_rate"):
             CellCommunicationConfig(dropout_rate=1.0)
+
+    def test_a_positive_dropout_rate_needs_a_stochastic_config(self) -> None:
+        """datarax hands a deterministic operator no key, so it could never draw dropout."""
+        with pytest.raises(ValueError, match="stochastic"):
+            CellCommunicationConfig(dropout_rate=0.5)
 
 
 class TestDifferentiableCellCommunication:
@@ -358,6 +366,36 @@ class TestDifferentiableCellCommunication:
     def sample_data(self) -> dict[str, jax.Array]:
         """Provide synthetic communication data."""
         return _make_comm_data(n_cells=15, n_genes=50, n_pairs=3, n_edges=30)
+
+    @staticmethod
+    def _dropout_config(batch_strategy: str = "vmap") -> CellCommunicationConfig:
+        """A small stochastic config whose attention layers drop out."""
+        return CellCommunicationConfig(
+            n_genes=50,
+            n_lr_pairs=3,
+            hidden_dim=16,
+            num_heads=2,
+            edge_features_dim=6,
+            num_gnn_layers=1,
+            n_pathways=5,
+            dropout_rate=0.5,
+            stochastic=True,
+            stream_name="dropout",
+            batch_strategy=batch_strategy,
+        )
+
+    def test_batched_training_with_dropout_differentiates(
+        self, sample_data: dict[str, jax.Array]
+    ) -> None:
+        """A batch with dropout trains under nnx.value_and_grad with vmap and with scan."""
+        batch = jax.tree.map(lambda leaf: jnp.stack([leaf, leaf]), sample_data)
+        assert_batched_training_differentiates(
+            lambda strategy: DifferentiableCellCommunication(
+                self._dropout_config(strategy), rngs=nnx.Rngs(0)
+            ),
+            batch,
+            "communication_scores",
+        )
 
     def test_output_keys(
         self,

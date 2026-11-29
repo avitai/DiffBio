@@ -716,6 +716,7 @@ niche = result["niche_embeddings"]              # (n_cells, hidden_dim)
 | `num_heads` | int | 4 | GATv2 attention heads |
 | `num_gnn_layers` | int | 2 | Stacked GATv2 layers |
 | `n_pathways` | int | 20 | Signaling pathways to infer |
+| `dropout_rate` | float | 0.0 | Dropout on the attention coefficients, off by default; a positive rate needs `stochastic=True` and a `stream_name`, and each record's dropout is drawn from that record's key |
 
 ## DifferentiableGRN
 

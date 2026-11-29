@@ -271,30 +271,6 @@ class TestGraphAttentionLayer:
         assert output.shape == (small_graph["n_nodes"], 32)
         assert jnp.isfinite(output).all()
 
-    def test_deterministic_flag_consistency(self, rngs, small_graph):
-        """Test deterministic mode produces consistent results."""
-        layer = GraphAttentionLayer(
-            in_features=small_graph["node_feat_dim"],
-            out_features=32,
-            num_heads=4,
-            edge_features=small_graph["edge_feat_dim"],
-            dropout_rate=0.1,
-            rngs=rngs,
-        )
-        out1 = layer(
-            small_graph["node_features"],
-            small_graph["edge_index"],
-            small_graph["edge_features"],
-            deterministic=True,
-        )
-        out2 = layer(
-            small_graph["node_features"],
-            small_graph["edge_index"],
-            small_graph["edge_features"],
-            deterministic=True,
-        )
-        assert jnp.allclose(out1, out2)
-
 
 # =============================================================================
 # TestGraphAttentionBlock

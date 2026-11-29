@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking.** The graph-attention layers (`GraphAttentionLayer`, `GraphAttentionBlock`,
+  `GATv2Layer`, `GATv2Block`) hold no dropout key and take `rngs` at call time in place of
+  `deterministic`; `.eval()` turns their dropout off. `GNNAssemblyNavigator` and
+  `DifferentiableCellCommunication` draw that dropout from the record's key datarax passes to
+  `apply`, so a batch trains under `jax.vmap` and `jax.lax.scan` where it raised
+  `TraceContextError` before (#53). Their `dropout_rate` defaults to 0.0, and a positive rate
+  needs `stochastic=True` and a `stream_name`: a config with a positive rate and
+  `stochastic=False` is refused at construction. `DifferentiableCellCommunication`'s rate now
+  applies in training; it was passed `deterministic=True` and never dropped out.
+
 ## [0.1.12] - 2026-12-11
 
 ### Security
