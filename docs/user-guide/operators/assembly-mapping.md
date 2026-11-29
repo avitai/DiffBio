@@ -57,6 +57,7 @@ path_scores = result["path_scores"]           # Path quality scores
 | `hidden_dim` | int | 128 | GNN hidden dimension |
 | `n_layers` | int | 3 | Number of GNN layers |
 | `n_heads` | int | 4 | Number of attention heads |
+| `dropout_rate` | float | 0.0 | Dropout on the attention coefficients, off by default; a positive rate needs `stochastic=True` and a `stream_name`, and each record's dropout is drawn from that record's key |
 
 ### GNN Architecture
 

@@ -25,9 +25,11 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
+from datarax.core.operator import require_key
 from flax import nnx
 from jaxtyping import Array, Float, Int, PyTree
 
+from diffbio.configs import require_stochastic_for_dropout
 from diffbio.constants import DISTANCE_MASK_SENTINEL, EPSILON
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import GraphOperator, TemperatureOperator
@@ -321,7 +323,7 @@ class _CellCommunicationModelConfig:
     num_heads: int = 4
     num_gnn_layers: int = 2
     n_pathways: int = 20
-    dropout_rate: float = 0.1
+    dropout_rate: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -330,7 +332,13 @@ class CellCommunicationConfig(
     _CellCommunicationModelConfig,
     OperatorConfig,
 ):
-    """Configuration for GNN-based cell-cell communication analysis."""
+    """Configuration for GNN-based cell-cell communication analysis.
+
+    ``dropout_rate`` drops out the GATv2 attention coefficients; it is 0 (off) by default. A
+    positive rate needs ``stochastic=True`` and a ``stream_name``, and each record's dropout is
+    drawn from that record's key. GATv2's authors tuned dropout over {0.4, 0.6, 0.8} on Pubmed
+    (Brody et al. 2022, Appendix D.3).
+    """
 
     def __post_init__(self) -> None:
         """Validate graph-attention communication configuration."""
@@ -353,6 +361,7 @@ class CellCommunicationConfig(
         if not 0.0 <= self.dropout_rate < 1.0:
             raise ValueError("dropout_rate must be in [0, 1)")
         super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class SpatialAttentionGNN(nnx.Module):
@@ -427,7 +436,7 @@ class SpatialAttentionGNN(nnx.Module):
         edge_index: Int[Array, "2 n_edges"],
         edge_features: Float[Array, "n_edges edge_features_dim"],
         *,
-        deterministic: bool = True,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "n_nodes hidden_dim"]:
         """Run stacked GATv2 attention with residual connections.
 
@@ -435,7 +444,8 @@ class SpatialAttentionGNN(nnx.Module):
             node_features: Input node features.
             edge_index: Edge indices ``(source, target)`` of shape ``(2, n_edges)``.
             edge_features: Per-edge features.
-            deterministic: If True, disable dropout.
+            rngs: Dropout keys for this call; required to train with dropout. In eval mode
+                (``.eval()``) dropout is off and no key is needed.
 
         Returns:
             Updated node embeddings of shape ``(n_nodes, hidden_dim)``.
@@ -444,7 +454,7 @@ class SpatialAttentionGNN(nnx.Module):
 
         for gat_layer, norm in zip(self.gat_layers, self.layer_norms):
             residual = x
-            x = gat_layer(x, edge_index, edge_features, deterministic=deterministic)
+            x = gat_layer(x, edge_index, edge_features, rngs=rngs)
             x = norm(x + residual)
 
         return x
@@ -658,7 +668,8 @@ class DifferentiableCellCommunication(GraphOperator):
                 - ``"lr_pairs"``: L-R pair gene indices ``(n_pairs, 2)``
             state: Element state (passed through unchanged).
             metadata: Element metadata (passed through unchanged).
-            key: Unused.
+            key: This record's PRNG key. A stochastic config draws the attention dropout from it;
+                in eval mode dropout is off.
             stats: Not used.
 
         Returns:
@@ -686,7 +697,7 @@ class DifferentiableCellCommunication(GraphOperator):
             node_features,
             spatial_graph,
             edge_features,
-            deterministic=True,
+            rngs=nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None,
         )
 
         # Step 4: Decode to pathway activities and communication scores

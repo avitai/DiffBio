@@ -25,7 +25,9 @@ import jax.numpy as jnp
 from flax import nnx
 from jaxtyping import Array, Float, Int, PyTree
 
-from diffbio.configs import TemperatureConfig
+from datarax.core.operator import require_key
+
+from diffbio.configs import TemperatureConfig, require_stochastic_for_dropout
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import GraphOperator
 from diffbio.core.gnn_components import GraphAttentionBlock
@@ -44,7 +46,10 @@ class GNNAssemblyNavigatorConfig(TemperatureConfig):
         num_layers: Number of GNN layers.
         num_heads: Number of attention heads.
         edge_features: Dimension of edge features.
-        dropout_rate: Dropout rate for regularization.
+        dropout_rate: Dropout rate on the attention coefficients; 0 (off) by default. A positive
+            rate needs ``stochastic=True`` and a ``stream_name``, and each record's dropout is drawn
+            from that record's key. GAT uses 0.6 on Cora, Citeseer and Pubmed and none on PPI
+            (Veličković et al. 2018, §3.3).
         temperature: Temperature for softmax operations.
     """
 
@@ -53,8 +58,13 @@ class GNNAssemblyNavigatorConfig(TemperatureConfig):
     num_layers: int = 3
     num_heads: int = 4
     edge_features: int = 8
-    dropout_rate: float = 0.1
+    dropout_rate: float = 0.0
     temperature: float = 1.0
+
+    def __post_init__(self) -> None:
+        """Validate the configuration."""
+        super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class GNNAssemblyNavigator(GraphOperator):
@@ -197,7 +207,8 @@ class GNNAssemblyNavigator(GraphOperator):
                 - "edge_features": Edge features (n_edges, edge_features)
             state: Element state (passed through unchanged)
             metadata: Element metadata (passed through unchanged)
-            key: Unused.
+            key: This record's PRNG key. A stochastic config draws the attention dropout from it;
+                in eval mode dropout is off.
             stats: Not used
 
         Returns:
@@ -221,10 +232,10 @@ class GNNAssemblyNavigator(GraphOperator):
         # Project to hidden dimension
         node_emb = self.input_projection(node_features)
 
-        # Apply GNN layers
-        deterministic = not self.config.stochastic
+        # Apply GNN layers, drawing any dropout from the record's key
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
         for layer in self.gnn_layers:
-            node_emb = layer(node_emb, edge_index, edge_features, deterministic=deterministic)
+            node_emb = layer(node_emb, edge_index, edge_features, rngs=rngs)
 
         # Compute edge scores
         edge_scores = self.compute_edge_scores(node_emb, edge_index)

@@ -13,6 +13,9 @@ from diffbio.operators.assembly.gnn_assembly import (
     GNNAssemblyNavigator,
     GNNAssemblyNavigatorConfig,
 )
+from tests.fixtures.datarax_batching import (
+    assert_batched_training_differentiates,
+)
 
 
 class TestGNNAssemblyNavigatorConfig:
@@ -26,6 +29,12 @@ class TestGNNAssemblyNavigatorConfig:
         assert config.num_layers == 3
         assert config.num_heads == 4
         assert config.stochastic is False
+        assert config.dropout_rate == 0.0
+
+    def test_a_positive_dropout_rate_needs_a_stochastic_config(self):
+        """datarax hands a deterministic operator no key, so it could never draw dropout."""
+        with pytest.raises(ValueError, match="stochastic"):
+            GNNAssemblyNavigatorConfig(dropout_rate=0.5)
 
     def test_custom_node_features(self):
         """Test custom node features dimension."""
@@ -84,6 +93,30 @@ class TestGNNAssemblyNavigator:
             num_layers=2,
             num_heads=2,
             edge_features=8,
+        )
+
+    @staticmethod
+    def _dropout_config(batch_strategy: str = "vmap") -> GNNAssemblyNavigatorConfig:
+        """A small stochastic config whose attention layers drop out."""
+        return GNNAssemblyNavigatorConfig(
+            node_features=32,
+            hidden_dim=64,
+            num_layers=2,
+            num_heads=2,
+            edge_features=8,
+            dropout_rate=0.5,
+            stochastic=True,
+            stream_name="dropout",
+            batch_strategy=batch_strategy,
+        )
+
+    def test_batched_training_with_dropout_differentiates(self, sample_graph):
+        """A batch with dropout trains under nnx.value_and_grad with vmap and with scan."""
+        batch = jax.tree.map(lambda leaf: jnp.stack([leaf, leaf]), sample_graph)
+        assert_batched_training_differentiates(
+            lambda strategy: GNNAssemblyNavigator(self._dropout_config(strategy), rngs=nnx.Rngs(0)),
+            batch,
+            "edge_scores",
         )
 
     def test_initialization(self, rngs, small_config):

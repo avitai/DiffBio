@@ -310,7 +310,6 @@ class DifferentiableGRN(OperatorModule):
             node_features,
             edge_index,
             edge_features,
-            deterministic=True,
         )
 
         # Step 6: Extract GRN matrix from updated node features

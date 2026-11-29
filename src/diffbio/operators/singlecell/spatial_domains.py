@@ -166,8 +166,8 @@ class _SpatialGATEncoder(nnx.Module):
         h = self.input_proj(node_features)
 
         # Dual-graph attention (STAGATE: (1-alpha)*full + alpha*pruned)
-        h_full = self.gat_full(h, full_edge_index, full_edge_weights, deterministic=True)
-        h_pruned = self.gat_pruned(h, pruned_edge_index, pruned_edge_weights, deterministic=True)
+        h_full = self.gat_full(h, full_edge_index, full_edge_weights)
+        h_pruned = self.gat_pruned(h, pruned_edge_index, pruned_edge_weights)
 
         h = (1.0 - alpha) * h_full + alpha * h_pruned
 

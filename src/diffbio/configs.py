@@ -37,6 +37,31 @@ def apply_stochastic_sampling_defaults(
         object.__setattr__(config, "stream_name", stream_name)
 
 
+def require_stochastic_for_dropout(
+    config: OperatorConfig, rate: float, *, field: str = "dropout_rate"
+) -> None:
+    """Refuse a positive dropout rate on a config that does not declare its operator stochastic.
+
+    Dropout draws from the record's key, and datarax hands a deterministic operator none, so such
+    a config could never train. Refusing it at construction names the fix rather than failing at
+    the first training call.
+
+    Args:
+        config: Operator config instance being finalized in ``__post_init__``.
+        rate: The configured dropout rate.
+        field: The config field holding ``rate``, for the message.
+
+    Raises:
+        ValueError: If ``rate`` is positive and ``config.stochastic`` is False.
+    """
+    if rate > 0 and not config.stochastic:
+        raise ValueError(
+            f"{type(config).__name__}.{field}={rate} needs stochastic=True and a stream_name "
+            "(for example 'dropout'): dropout draws from the record's key, and datarax hands a "
+            "deterministic operator none"
+        )
+
+
 @dataclass(frozen=True)
 class TemperatureConfig(OperatorConfig):
     """Configuration for operators with temperature parameter.
