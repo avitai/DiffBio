@@ -32,15 +32,28 @@ upload path.
    ```
 
 5. Commit the version and changelog updates.
-6. Create and push an annotated tag from the exact release commit.
+6. Push the release commit and run the macOS workflow on it, and wait for it to pass. No push or
+   pull request runs on macOS, so this is the release's macOS check. `--exit-status` makes a
+   failed run fail the step (`gh run watch` exits 0 without it).
 
    ```bash
+   git push origin main
    target_sha=$(git rev-parse HEAD)
-   git tag -a vX.Y.Z -m "diffbio X.Y.Z"
-   git push origin main vX.Y.Z
+   gh workflow run macos.yml --ref main
+   sleep 15   # the dispatched run takes a few seconds to appear
+   run_id=$(gh run list --workflow macos.yml --event workflow_dispatch --branch main \
+     --commit "$target_sha" --limit 1 --json databaseId --jq '.[0].databaseId')
+   gh run watch "$run_id" --exit-status
    ```
 
-7. In GitHub Actions, manually run `Publish to PyPI` with:
+7. Create and push an annotated tag on that commit.
+
+   ```bash
+   git tag -a vX.Y.Z -m "diffbio X.Y.Z" "$target_sha"
+   git push origin vX.Y.Z
+   ```
+
+8. In GitHub Actions, manually run `Publish to PyPI` with:
 
    - `target=github-release`
    - `version_tag=vX.Y.Z`

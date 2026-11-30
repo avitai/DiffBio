@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.python-version` pins 3.12, the oldest Python the package supports, so `./setup.sh` and
   any uv command without `--python` build on it rather than on the newest interpreter
   installed (a free-threaded 3.14 on one development machine).
+- No push to `main` builds the package on macOS any more. `macos.yml` builds it on `macos-15`
+  nightly when `main` has moved since the last green night, and on demand, and the release
+  checklist runs it on the release commit before the tag. The macOS runners queue for hours, so a
+  push no longer waits on them.
 
 ## [0.1.11] - 2026-11-24
 

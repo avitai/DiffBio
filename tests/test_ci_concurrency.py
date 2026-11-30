@@ -6,6 +6,9 @@ group keyed on the ref, two pushes in a row queue two full runs, and the older o
 
 A merge onto ``main`` does not repeat the CI jobs its pull request already ran over the same tree:
 they consult substrax's already-tested action, pinned by commit, which compares only on a push.
+
+No push or pull request waits on a macOS runner: the package builds on macOS nightly when ``main``
+has moved, and on demand (``macos.yml``), as the release checklist runs it before a tag.
 """
 
 from __future__ import annotations
@@ -23,6 +26,9 @@ GATE_JOB = "already_tested"
 GATE_CONDITION = f"needs.{GATE_JOB}.outputs.skip != 'true'"
 GATE_ACTION = re.compile(r"^avitai/substrax/\.github/actions/already-tested@[0-9a-f]{40}$")
 GATED_WORKFLOWS = ("ci.yml",)
+MACOS_RUNNER = "macos-15"
+INPUT_RUNNER = "${{ inputs.os || 'ubuntu-latest' }}"
+MAIN_MOVED = re.compile(r"^avitai/substrax/\.github/actions/main-moved@[0-9a-f]{40}$")
 
 
 def _documents() -> dict[str, dict[str, Any]]:
@@ -127,3 +133,88 @@ def test_an_unanswered_gate_leaves_the_work_running(name: str) -> None:
         text = yaml.safe_dump(job)
         assert "outputs.skip == " not in text, f"{job_id} tests the gate for equality"
         assert "outputs.skip != 'false'" not in text, f"{job_id} runs only on an explicit false"
+
+
+def macos_on_push_violations(document: dict[str, Any]) -> list[str]:
+    """Return the jobs of a push or pull-request workflow that could take a macOS runner."""
+    triggers = _triggers(document)
+    if not {"push", "pull_request"} & set(triggers):
+        return []
+    call = triggers.get("workflow_call") or {}
+    allowed = {"ubuntu-latest"}
+    if "os" in (call.get("inputs") or {}):
+        allowed.add(INPUT_RUNNER)
+    problems = []
+    for name, job in (document.get("jobs") or {}).items():
+        if "steps" not in job:
+            continue
+        if job.get("runs-on") not in allowed:
+            problems.append(f"{name} runs on {job.get('runs-on')}")
+        if "macos" in yaml.safe_dump(job.get("strategy", {})):
+            problems.append(f"{name} has a macOS matrix leg")
+    return problems
+
+
+def test_no_push_or_pull_request_takes_a_macos_runner() -> None:
+    """macOS runners are scarce and queue for hours, so no push or pull request waits on one.
+
+    A workflow that macos.yml calls takes its runner as an input that defaults to ubuntu.
+    """
+    documents = _documents()
+    assert any("push" in _triggers(doc) for doc in documents.values()), "no workflow on push"
+    violations = {name: macos_on_push_violations(doc) for name, doc in documents.items()}
+
+    assert {name: found for name, found in violations.items() if found} == {}
+
+
+@pytest.mark.parametrize(
+    "job",
+    [
+        {"runs-on": MACOS_RUNNER, "steps": []},
+        {
+            "runs-on": "${{ matrix.os }}",
+            "strategy": {"matrix": {"os": ["ubuntu-latest", MACOS_RUNNER]}},
+            "steps": [],
+        },
+        {"runs-on": INPUT_RUNNER, "steps": []},
+    ],
+    ids=["a macOS runner", "a macOS matrix leg", "a runner input nothing declares"],
+)
+def test_the_macos_check_flags_each_way_onto_a_macos_runner(job: dict[str, Any]) -> None:
+    """The control: each way of putting a push or pull request on macOS is reported."""
+    document: dict[str, Any] = {"on": {"push": None}, "jobs": {"build": job}}
+
+    assert macos_on_push_violations(document) != []
+
+
+def test_macos_builds_nightly_when_main_has_moved_and_on_demand() -> None:
+    """The macOS build runs on a schedule and by hand, and stands down on a quiet night.
+
+    The compare is substrax's main-moved action, pinned by commit; only a scheduled run compares.
+    The build is build-verification.yml itself, called with the macOS runner.
+    """
+    document = _documents()["macos.yml"]
+    jobs = document["jobs"]
+    compare = jobs["main_moved"]["steps"]
+    build = jobs["build"]
+
+    assert set(_triggers(document)) == {"schedule", "workflow_dispatch"}
+    assert len(compare) == 1
+    assert MAIN_MOVED.match(str(compare[0]["uses"])), compare[0]["uses"]
+    assert compare[0]["with"] == {"workflow": "macos.yml"}
+    assert document["permissions"]["actions"] == "read"
+    assert build["uses"] == "./.github/workflows/build-verification.yml"
+    assert build["with"] == {"os": MACOS_RUNNER}
+    assert build["needs"] == "main_moved"
+    assert build["if"] == "needs.main_moved.outputs.unchanged != 'true'"
+
+
+def test_the_build_takes_its_runner_from_the_caller() -> None:
+    """build-verification.yml builds on ubuntu unless macos.yml passes another runner."""
+    document = _documents()["build-verification.yml"]
+    call = _triggers(document)["workflow_call"]
+    job = document["jobs"]["build"]
+
+    assert call["inputs"]["os"]["default"] == "ubuntu-latest"
+    assert job["runs-on"] == INPUT_RUNNER
+    assert "os" not in job["strategy"]["matrix"]

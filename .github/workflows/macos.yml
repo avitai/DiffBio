@@ -1,0 +1,41 @@
+name: DiffBio macOS
+
+# macOS runners are scarce and slow, so no push or pull request runs on them. This workflow builds
+# the package on macOS nightly when main has moved, and on demand: RELEASING.md runs it on the
+# release commit before the tag.
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  # The event is part of the group, so the 07:00 night never cancels a release check in flight.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# actions: main-moved reads this workflow's runs.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  main_moved:
+    name: Main moved since the last green night
+    runs-on: ubuntu-latest
+    outputs:
+      unchanged: ${{ steps.compare.outputs.unchanged }}
+    steps:
+      # Only a scheduled run compares; a manual run, a failed lookup or a first night always runs.
+      # Pinned by commit (substrax 4fbb06f).
+      - id: compare
+        uses: avitai/substrax/.github/actions/main-moved@4fbb06fc389402fe1a633623bdaaff8da9f324b5
+        with:
+          workflow: macos.yml
+
+  build:
+    name: Build on macOS
+    needs: main_moved
+    if: needs.main_moved.outputs.unchanged != 'true'
+    uses: ./.github/workflows/build-verification.yml
+    with:
+      os: macos-15
