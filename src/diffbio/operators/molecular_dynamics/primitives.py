@@ -10,6 +10,7 @@ import math
 from enum import StrEnum
 from typing import Callable
 
+import jax.numpy as jnp
 from jax_md import energy, quantity, smap, space
 
 logger = logging.getLogger(__name__)
@@ -112,10 +113,11 @@ def create_energy_fn(
     if potential == PotentialType.LENNARD_JONES:
         return energy.lennard_jones_pair(
             displacement_fn,  # pyright: ignore[reportArgumentType]
-            sigma=sigma,  # pyright: ignore[reportArgumentType]
-            epsilon=epsilon,  # pyright: ignore[reportArgumentType]
-            r_onset=r_onset,  # pyright: ignore[reportArgumentType]
-            r_cutoff=r_cutoff,  # pyright: ignore[reportArgumentType]
+            # JAX-MD keeps explicit float64 arrays and downcasts Python scalars.
+            sigma=jnp.asarray(sigma),
+            epsilon=jnp.asarray(epsilon),
+            r_onset=jnp.asarray(r_onset),
+            r_cutoff=jnp.asarray(r_cutoff),
         )
     return energy.morse_pair(
         displacement_fn,  # pyright: ignore[reportArgumentType]

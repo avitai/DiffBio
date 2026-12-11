@@ -7,6 +7,7 @@ from jax_md import energy
 
 from diffbio.operators.molecular_dynamics import (
     create_force_field,
+    create_integrator,
     create_verlet_integrator,
 )
 from diffbio.operators.molecular_dynamics.primitives import (
@@ -105,3 +106,36 @@ def test_verlet_factory_uses_the_requested_cutoff() -> None:
         )
         assert jnp.array_equal(result["positions"], positions)
         assert jnp.array_equal(result["velocities"], jnp.zeros_like(positions))
+
+
+def test_lennard_jones_preserves_nonbinary_radii_in_float64() -> None:
+    """Keep the configured length scale and switch endpoint at working precision."""
+    with jax.enable_x64():
+        displacement, _ = create_displacement_fn()
+        evaluate = create_energy_fn(displacement, sigma=1.1, r_onset=1.0, r_cutoff=1.5)
+        assert float(evaluate(_pair(1.5 * 1.1))) == 0.0
+
+
+@pytest.mark.parametrize("r_cutoff", [float("inf"), float("nan")])
+def test_nonfinite_cutoff_is_rejected(r_cutoff: float) -> None:
+    """Reject a nonfinite endpoint even with an otherwise valid onset."""
+    displacement, _ = create_displacement_fn()
+    with pytest.raises(ValueError, match="r_cutoff"):
+        create_energy_fn(displacement, r_onset=1.0, r_cutoff=r_cutoff)
+
+
+def test_morse_integrator_uses_configured_width() -> None:
+    """One velocity Verlet step uses the force field's configured Morse width."""
+    with jax.enable_x64():
+        positions = _pair(1.5)
+        dt = 0.015625
+        force_field = create_force_field(potential_type="morse", alpha=2.0)
+        integrator = create_integrator(
+            potential_type="morse", alpha=2.0, n_steps=1, box_size=None, dt=dt
+        )
+        forces, _, _ = force_field.apply({"positions": positions}, {}, None)
+        expected = positions + 0.5 * dt**2 * forces["forces"]
+        evolved, _, _ = integrator.apply(
+            {"positions": positions, "velocities": jnp.zeros_like(positions)}, {}, None
+        )
+        assert jnp.allclose(evolved["positions"], expected, rtol=1e-12, atol=1e-15)
