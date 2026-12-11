@@ -116,6 +116,20 @@ def test_lennard_jones_preserves_nonbinary_radii_in_float64() -> None:
         assert float(evaluate(_pair(1.5 * 1.1))) == 0.0
 
 
+@pytest.mark.parametrize("r_cutoff", [1.5, None])
+def test_lennard_jones_preserves_nonbinary_well_depth_in_float64(r_cutoff: float | None) -> None:
+    """Check nonzero energy where both pair routes use the raw potential."""
+    with jax.enable_x64():
+        sigma, epsilon, distance = 1.1, 0.9, 0.95
+        displacement, _ = create_displacement_fn()
+        evaluate = create_energy_fn(
+            displacement, sigma=sigma, epsilon=epsilon, r_onset=1.0, r_cutoff=r_cutoff
+        )
+        ratio = sigma / distance
+        expected = 4.0 * epsilon * (ratio**12 - ratio**6)
+        assert float(evaluate(_pair(distance))) == pytest.approx(expected, rel=1e-12)
+
+
 @pytest.mark.parametrize("r_cutoff", [float("inf"), float("nan")])
 def test_nonfinite_cutoff_is_rejected(r_cutoff: float) -> None:
     """Reject a nonfinite endpoint even with an otherwise valid onset."""
