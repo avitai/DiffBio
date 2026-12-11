@@ -16,6 +16,8 @@ from flax import nnx
 from jax_md import quantity, simulate
 
 from diffbio.operators.molecular_dynamics.primitives import (
+    DEFAULT_R_CUTOFF,
+    DEFAULT_R_ONSET,
     PotentialType,
     create_displacement_fn,
     create_energy_fn,
@@ -37,6 +39,9 @@ class MDIntegratorConfig(OperatorConfig):
         potential_type: Type of potential ("lennard_jones", "morse", "soft_sphere").
         sigma: Sigma parameter for potential (length scale).
         epsilon: Epsilon parameter for potential (energy scale).
+        r_onset: Switch start in sigma units for Lennard-Jones and position units for Morse.
+        r_cutoff: Switch end in the same units. None disables switching and is required
+            for soft sphere, which has intrinsic finite support.
         mass: Particle mass (uniform for all particles).
         kT: Thermal energy for Langevin thermostat.
         gamma: Friction coefficient for Langevin dynamics.
@@ -52,6 +57,8 @@ class MDIntegratorConfig(OperatorConfig):
     mass: float = 1.0
     kT: float = 1.0
     gamma: float = 1.0
+    r_onset: float = DEFAULT_R_ONSET
+    r_cutoff: float | None = DEFAULT_R_CUTOFF
 
     def __post_init__(self) -> None:
         """Declare the Langevin thermostat stochastic: its random forces need a key."""
@@ -116,6 +123,8 @@ class MDIntegratorOperator(OperatorModule):
             potential_type=config.potential_type,
             sigma=config.sigma,
             epsilon=config.epsilon,
+            r_onset=config.r_onset,
+            r_cutoff=config.r_cutoff,
         )
         force_fn = quantity.force(energy_fn)
 
@@ -238,6 +247,9 @@ def create_integrator(
     kT: float = 1.0,
     gamma: float = 1.0,
     seed: int = 42,
+    *,
+    r_onset: float = DEFAULT_R_ONSET,
+    r_cutoff: float | None = DEFAULT_R_CUTOFF,
 ) -> MDIntegratorOperator:
     """Create an MD integrator operator.
 
@@ -250,6 +262,9 @@ def create_integrator(
             or PotentialType enum.
         sigma: Sigma parameter for potential (length scale).
         epsilon: Epsilon parameter for potential (energy scale).
+        r_onset: Switch start in sigma units for Lennard-Jones and position units for Morse.
+        r_cutoff: Switch end in the same units. None disables switching and is required
+            for soft sphere, which has intrinsic finite support.
         mass: Particle mass.
         kT: Thermal energy for Langevin thermostat.
         gamma: Friction coefficient for Langevin dynamics.
@@ -270,6 +285,8 @@ def create_integrator(
         potential_type=potential_type,
         sigma=sigma,
         epsilon=epsilon,
+        r_onset=r_onset,
+        r_cutoff=r_cutoff,
         mass=mass,
         kT=kT,
         gamma=gamma,
@@ -284,6 +301,9 @@ def create_verlet_integrator(
     sigma: float = 1.0,
     epsilon: float = 1.0,
     seed: int = 42,
+    *,
+    r_onset: float = DEFAULT_R_ONSET,
+    r_cutoff: float | None = DEFAULT_R_CUTOFF,
 ) -> MDIntegratorOperator:
     """Create a velocity Verlet integrator operator.
 
@@ -296,6 +316,8 @@ def create_verlet_integrator(
         box_size: Periodic box size. None for non-periodic.
         sigma: Sigma parameter for potential.
         epsilon: Epsilon parameter for potential.
+        r_onset: Switch start in sigma units.
+        r_cutoff: Switch end in sigma units. None disables switching.
         seed: Random seed for initialization.
 
     Returns:
@@ -308,5 +330,7 @@ def create_verlet_integrator(
         box_size=box_size,
         sigma=sigma,
         epsilon=epsilon,
+        r_onset=r_onset,
+        r_cutoff=r_cutoff,
         seed=seed,
     )

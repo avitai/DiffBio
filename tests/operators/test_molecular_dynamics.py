@@ -78,7 +78,7 @@ class TestPrimitives:
         """Test soft sphere energy function creation."""
         disp_fn, _ = create_displacement_fn(box_size=10.0)
         energy_fn = create_energy_fn(
-            disp_fn, potential_type=PotentialType.SOFT_SPHERE, sigma=1.0, epsilon=1.0
+            disp_fn, potential_type=PotentialType.SOFT_SPHERE, sigma=1.0, epsilon=1.0, r_cutoff=None
         )
 
         # Energy should be purely repulsive (positive for overlapping particles)
@@ -123,23 +123,24 @@ class TestForceFieldConfig:
         assert config.potential_type == PotentialType.LENNARD_JONES
         assert config.sigma == 1.0
         assert config.epsilon == 1.0
-        assert config.cutoff == 2.5
+        assert config.r_onset == 2.0
+        assert config.r_cutoff == 2.5
         assert config.box_size is None
 
     def test_custom_config(self):
         """Test custom configuration values."""
         config = ForceFieldConfig(
-            potential_type=PotentialType.SOFT_SPHERE,
+            potential_type=PotentialType.MORSE,
             sigma=2.0,
             epsilon=0.5,
-            cutoff=3.0,
+            r_cutoff=3.0,
             box_size=10.0,
         )
 
-        assert config.potential_type == PotentialType.SOFT_SPHERE
+        assert config.potential_type == PotentialType.MORSE
         assert config.sigma == 2.0
         assert config.epsilon == 0.5
-        assert config.cutoff == 3.0
+        assert config.r_cutoff == 3.0
         assert config.box_size == 10.0
 
     def test_config_with_string_potential_type(self):
@@ -505,6 +506,7 @@ class TestFactoryFunctions:
             potential_type=PotentialType.SOFT_SPHERE,
             sigma=1.5,
             epsilon=2.0,
+            r_cutoff=None,
             box_size=15.0,
         )
         assert isinstance(operator, ForceFieldOperator)
@@ -665,7 +667,7 @@ class TestTechnicalVerification:
             potential_type=PotentialType.LENNARD_JONES,
             sigma=1.0,
             epsilon=1.0,
-            cutoff=2.5,  # Cutoff at 2.5 sigma
+            r_cutoff=2.5,  # Cutoff at 2.5 sigma
             box_size=20.0,
         )
         op_cutoff = ForceFieldOperator(config_cutoff, rngs=nnx.Rngs(42))

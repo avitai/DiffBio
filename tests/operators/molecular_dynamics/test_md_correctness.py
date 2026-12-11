@@ -138,7 +138,7 @@ def _test_force_field(
         potential_type="lennard_jones",
         sigma=1.0,
         epsilon=1.0,
-        cutoff=2.5,
+        r_cutoff=2.5,
         box_size=box_size,
     )
     operator = ForceFieldOperator(config, rngs=nnx.Rngs(42))
@@ -256,7 +256,7 @@ def _test_energy_conservation(
         potential_type="lennard_jones",
         sigma=1.0,
         epsilon=1.0,
-        cutoff=2.5,
+        r_cutoff=2.5,
         box_size=box_size,
     )
     force_field = ForceFieldOperator(ff_config, rngs=nnx.Rngs(42))
@@ -323,7 +323,7 @@ def _test_gradient_flow(
         potential_type="lennard_jones",
         sigma=1.0,
         epsilon=1.0,
-        cutoff=2.5,
+        r_cutoff=2.5,
         box_size=box_size,
     )
     operator = ForceFieldOperator(config, rngs=nnx.Rngs(42))

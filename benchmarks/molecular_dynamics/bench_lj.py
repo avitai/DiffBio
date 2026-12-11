@@ -46,7 +46,8 @@ logger = logging.getLogger(__name__)
 # LJ parameters (reduced units)
 _SIGMA = 1.0
 _EPSILON = 1.0
-_CUTOFF = 2.5
+_R_ONSET = 2.0
+_R_CUTOFF = 2.5
 _DT = 0.001
 _MASS = 1.0
 _DIMENSION = 3
@@ -154,7 +155,8 @@ def _run_jaxmd_baseline(
         displacement_fn,
         sigma=jnp.array(_SIGMA),
         epsilon=jnp.array(_EPSILON),
-        r_cutoff=jnp.array(_CUTOFF * _SIGMA),
+        r_onset=jnp.array(_R_ONSET),
+        r_cutoff=jnp.array(_R_CUTOFF),
     )
 
     init_fn, step_fn = simulate.nve(energy_fn, shift_fn, dt=dt)
@@ -231,7 +233,8 @@ class LJBenchmark(DiffBioBenchmark):
             potential_type="lennard_jones",
             sigma=_SIGMA,
             epsilon=_EPSILON,
-            cutoff=_CUTOFF,
+            r_onset=_R_ONSET,
+            r_cutoff=_R_CUTOFF,
             box_size=box_size,
         )
         rngs = nnx.Rngs(42)
@@ -253,6 +256,8 @@ class LJBenchmark(DiffBioBenchmark):
             potential_type="lennard_jones",
             sigma=_SIGMA,
             epsilon=_EPSILON,
+            r_onset=_R_ONSET,
+            r_cutoff=_R_CUTOFF,
             mass=_MASS,
         )
         integrator = MDIntegratorOperator(int_config, rngs=rngs)
@@ -343,7 +348,8 @@ class LJBenchmark(DiffBioBenchmark):
                 "dt": _DT,
                 "sigma": _SIGMA,
                 "epsilon": _EPSILON,
-                "cutoff": _CUTOFF,
+                "r_onset": _R_ONSET,
+                "r_cutoff": _R_CUTOFF,
                 "box_size": box_size,
                 "temperature": temperature,
                 "mass": _MASS,
