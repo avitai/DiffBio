@@ -4,6 +4,9 @@ DiffBio provides differentiable operators for molecular dynamics simulations, wr
 
 <span class="operator-md">Molecular Dynamics</span> <span class="diff-high">Fully Differentiable</span>
 
+Install the molecular dynamics extra with `uv add "diffbio[md]"`. Import its operators explicitly
+from `diffbio.operators.molecular_dynamics`.
+
 ## Overview
 
 Molecular dynamics operators enable gradient-based optimization of molecular simulations:

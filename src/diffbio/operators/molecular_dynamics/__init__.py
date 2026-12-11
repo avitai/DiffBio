@@ -21,19 +21,25 @@ References:
     NeurIPS 2020.
 """
 
-from diffbio.operators.molecular_dynamics.force_field import (
-    ForceFieldConfig,
-    ForceFieldOperator,
-    create_force_field,
-    create_lennard_jones_operator,
-)
-from diffbio.operators.molecular_dynamics.integrator import (
-    MDIntegratorConfig,
-    MDIntegratorOperator,
-    create_integrator,
-    create_verlet_integrator,
-)
-from diffbio.operators.molecular_dynamics.primitives import PotentialType
+try:
+    from diffbio.operators.molecular_dynamics.force_field import (
+        ForceFieldConfig,
+        ForceFieldOperator,
+        create_force_field,
+        create_lennard_jones_operator,
+    )
+    from diffbio.operators.molecular_dynamics.integrator import (
+        MDIntegratorConfig,
+        MDIntegratorOperator,
+        create_integrator,
+        create_verlet_integrator,
+    )
+    from diffbio.operators.molecular_dynamics.primitives import PotentialType
+except ModuleNotFoundError as error:
+    if error.name != "jax_md":
+        raise
+    msg = 'Molecular dynamics requires JAX-MD: uv add "diffbio[md]"'
+    raise ImportError(msg) from error
 
 __all__ = [
     # Enums

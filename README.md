@@ -79,6 +79,8 @@ cd DiffBio
 ./setup.sh              # detects the backend and syncs the extras
 ```
 
+Install `diffbio[md]` to use the [molecular dynamics operators](docs/user-guide/operators/molecular-dynamics.md).
+
 ## Quick Start
 
 ### Using Individual Operators

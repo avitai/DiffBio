@@ -2,6 +2,9 @@
 
 Differentiable operators for molecular dynamics simulations using JAX-MD.
 
+Install the molecular dynamics extra with `uv add "diffbio[md]"`. Import its operators explicitly
+from `diffbio.operators.molecular_dynamics`.
+
 ## ForceFieldOperator
 
 ::: diffbio.operators.molecular_dynamics.force_field.ForceFieldOperator

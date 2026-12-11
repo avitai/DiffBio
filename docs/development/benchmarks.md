@@ -10,16 +10,16 @@ methods.
 
 ```bash
 # CI tier (~1 min, subsampled datasets)
-uv run python benchmarks/run_all.py --tier ci --quick
+uv run --extra benchmark --extra md python benchmarks/run_all.py --tier ci --quick
 
 # Nightly tier (~30 min, full Tier 1+2 benchmarks)
-uv run python benchmarks/run_all.py --tier nightly
+uv run --extra benchmark --extra md python benchmarks/run_all.py --tier nightly
 
 # Full suite (~2 hours on GPU)
-uv run python benchmarks/run_all.py --tier full
+uv run --extra benchmark --extra md python benchmarks/run_all.py --tier full
 
 # Filter by domain
-uv run python benchmarks/run_all.py --tier nightly --domains singlecell
+uv run --extra benchmark --extra md python benchmarks/run_all.py --tier nightly --domains singlecell
 
 # Single benchmark
 uv run python benchmarks/singlecell/bench_batch_correction.py --quick

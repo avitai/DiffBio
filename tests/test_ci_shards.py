@@ -8,6 +8,8 @@ deselects, never runs, and nothing reports it: the jobs pass on what they collec
 from __future__ import annotations
 
 import re
+import shlex
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -78,3 +80,21 @@ def test_markers_deselected_in_ci_are_environment_exclusions_or_run_elsewhere() 
 
     assert "slow" in environment
     assert deselected - environment - selected == set()
+
+
+def test_cpu_development_setup_installs_molecular_dynamics() -> None:
+    """The documented development setup supports full test collection."""
+    result = subprocess.run(  # noqa: S603
+        ["/bin/bash", str(REPO_ROOT / "setup.sh"), "--backend", "cpu", "--dry-run"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    sync = next(line for line in result.stdout.splitlines() if line.startswith("uv sync "))
+    command = shlex.split(sync)
+    extras = [
+        value for option, value in zip(command, command[1:], strict=False) if option == "--extra"
+    ]
+    assert "md" in extras
