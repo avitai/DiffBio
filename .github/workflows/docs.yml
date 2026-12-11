@@ -46,7 +46,7 @@ jobs:
         with:
           python-version: '3.12'
           cache-suffix: docs-py312
-          linux-editable-target: ".[docs]"
+          linux-editable-target: ".[docs,md]"
 
       - name: Build documentation
         run: uv run mkdocs build --clean --strict

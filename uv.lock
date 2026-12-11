@@ -9,10 +9,7 @@ resolution-markers = [
 ]
 
 [manifest]
-constraints = [
-    { name = "dm-haiku", specifier = ">=0.0.17" },
-    { name = "setuptools", specifier = ">=83.0.0" },
-]
+constraints = [{ name = "setuptools", specifier = ">=83.0.0" }]
 
 [[package]]
 name = "absl-py"
@@ -989,7 +986,6 @@ dependencies = [
     { name = "flax" },
     { name = "h5py" },
     { name = "jax" },
-    { name = "jax-md" },
     { name = "jaxtyping" },
     { name = "numpy" },
     { name = "opifex" },
@@ -1013,6 +1009,7 @@ all = [
     { name = "interrogate" },
     { name = "ipykernel" },
     { name = "jax", extra = ["cuda12"] },
+    { name = "jax-md" },
     { name = "jax-metal", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "lineax" },
     { name = "matplotlib" },
@@ -1134,6 +1131,9 @@ genomics = [
     { name = "pyfaidx" },
     { name = "pysam" },
 ]
+md = [
+    { name = "jax-md" },
+]
 metal = [
     { name = "jax-metal", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
 ]
@@ -1196,7 +1196,7 @@ requires-dist = [
     { name = "datarax", specifier = "==0.1.17" },
     { name = "datasets", marker = "extra == 'benchmark'", specifier = ">=2.14" },
     { name = "deepchem", marker = "extra == 'benchmark'", specifier = ">=2.8.0" },
-    { name = "diffbio", extras = ["benchmark", "chem", "cuda12", "dev", "docs", "genomics", "metal", "soft-ops-advanced", "soft-ops-ot", "test", "torch-io"], marker = "extra == 'all'" },
+    { name = "diffbio", extras = ["benchmark", "chem", "cuda12", "dev", "docs", "genomics", "md", "metal", "soft-ops-advanced", "soft-ops-ot", "test", "torch-io"], marker = "extra == 'all'" },
     { name = "diffbio", extras = ["cuda12", "dev"], marker = "extra == 'cuda-dev'" },
     { name = "diffbio", extras = ["soft-ops-advanced"], marker = "extra == 'soft-ops-ot'" },
     { name = "flake8", marker = "extra == 'dev'", specifier = ">=7.0" },
@@ -1209,7 +1209,7 @@ requires-dist = [
     { name = "ipykernel", marker = "extra == 'dev'", specifier = ">=6.29.5" },
     { name = "jax", specifier = ">=0.11.1" },
     { name = "jax", extras = ["cuda12"], marker = "extra == 'cuda12'", specifier = ">=0.11.1" },
-    { name = "jax-md", specifier = ">=0.2.27" },
+    { name = "jax-md", marker = "extra == 'md'", specifier = ">=0.2.29" },
     { name = "jax-metal", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'metal'", specifier = ">=0.1.0" },
     { name = "jaxtyping", specifier = ">=0.2.20" },
     { name = "lineax", marker = "extra == 'soft-ops-advanced'", specifier = ">=0.0.8" },
@@ -1264,7 +1264,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'torch-io'", specifier = ">=1.13.0" },
     { name = "wemake-python-styleguide", marker = "extra == 'dev'", specifier = ">=1.0" },
 ]
-provides-extras = ["all", "benchmark", "chem", "cuda-dev", "cuda12", "dev", "docs", "genomics", "metal", "soft-ops-advanced", "soft-ops-ot", "test", "torch-io"]
+provides-extras = ["md", "all", "benchmark", "chem", "cuda-dev", "cuda12", "dev", "docs", "genomics", "metal", "soft-ops-advanced", "soft-ops-ot", "test", "torch-io"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1358,21 +1358,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/45/19/0c13efdffc55cb311594f66c1c8d36a3c4711e427c820155fb9c59138b5e/distributed-2026.1.1.tar.gz", hash = "sha256:3d2709a43912797df3c345af3bb333bbf1a386ec1e9e6a134e5f050521373dbd", size = 2102870, upload-time = "2026-01-16T12:34:58.258Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b9/dc/6d709bcf8fed7611d8a510aeed23b0436cf6db5b61e63c8eb8451eb0d4d8/distributed-2026.1.1-py3-none-any.whl", hash = "sha256:506759b1ed88e45e12ba65e2a429de9911862db55d27dd8bb293c6268430374e", size = 1008417, upload-time = "2026-01-16T12:34:55.535Z" },
-]
-
-[[package]]
-name = "dm-haiku"
-version = "0.0.17"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "absl-py" },
-    { name = "jmp" },
-    { name = "numpy" },
-    { name = "tabulate" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/6b/1c/0968ff6092ff510dca8dfb8ce14c4fcb6059dd680ee15e46410de993415d/dm_haiku-0.0.17.tar.gz", hash = "sha256:6daa56f3b54f43675713ef7525d1dec7327f2512b57cc2b12104f76f6d7cf581", size = 265004, upload-time = "2026-07-27T09:46:52.571Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/82/7045ad957defb3bfc28b89c748a1874c73f37b9337963b52d6de48ca4648/dm_haiku-0.0.17-py3-none-any.whl", hash = "sha256:aa1394276adf59d695c910810ad90febb741503a83c32b022ce1162483904bbb", size = 377007, upload-time = "2026-07-27T09:46:51.365Z" },
 ]
 
 [[package]]
@@ -2236,11 +2221,10 @@ with-cuda = [
 
 [[package]]
 name = "jax-md"
-version = "0.2.28"
+version = "0.2.29"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
-    { name = "dm-haiku" },
     { name = "e3nn-jax" },
     { name = "einops" },
     { name = "flax" },
@@ -2253,9 +2237,9 @@ dependencies = [
     { name = "optax" },
     { name = "pymatgen" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ee/a1/e2eaeb39dc7838e810af1ead6226f392d780eac25c00f48640cecdc2476b/jax_md-0.2.28.tar.gz", hash = "sha256:de899bdcbf1c176271f4cfce4075876f2fe94ebc7855f5988a2b50807bb33e08", size = 16341222, upload-time = "2026-03-22T10:07:23.651Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/35/e0/356278063fb7d6391fecdcf3d353b36db058b47c32be50a93dcbf766ef4f/jax_md-0.2.29.tar.gz", hash = "sha256:b9f55455a199461babaecd95235f6223cc340b08c22ff318e71f577827f7ba7b", size = 29790298, upload-time = "2026-06-10T04:01:58.993Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f1/f5/328becb0d7e27f5447386f20b5a51e5865338a4899bf75a0f42548da4df0/jax_md-0.2.28-py3-none-any.whl", hash = "sha256:22964fb2620849a3cce25a404f7753e3c416590d5d91d92d0012061d00f6a0ba", size = 233889, upload-time = "2026-03-22T10:07:22.013Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/2f/e4763555e3b8c66805090147956f57f0d134a67fb8aaccadcebec7362425/jax_md-0.2.29-py3-none-any.whl", hash = "sha256:b4e27fe280458bc862f32c5343f47c946be68ccb863e0b3feb310e0a8524c92c", size = 371833, upload-time = "2026-06-10T04:01:57.142Z" },
 ]
 
 [[package]]
@@ -2350,18 +2334,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d3/59/322338183ecda247fb5d1763a6cbe46eff7222eaeebafd9fa65d4bf5cb11/jmespath-1.1.0.tar.gz", hash = "sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d", size = 27377, upload-time = "2026-01-22T16:35:26.279Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl", hash = "sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64", size = 20419, upload-time = "2026-01-22T16:35:24.919Z" },
-]
-
-[[package]]
-name = "jmp"
-version = "0.0.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ab/b0/e90fbbffef4b345329c878a69f0336d3edc5a1f9fcba193931aca2132d62/jmp-0.0.4.tar.gz", hash = "sha256:5dfeb0fd7c7a9f72a70fff0aab9d0cbfae32a809c02f4037ff3485ceb33e1730", size = 18582, upload-time = "2023-01-30T12:47:13.634Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/27/e5/cce82de2831e5aff9332d8d624bb57188f1b2af6ccf6979caf898a8a4348/jmp-0.0.4-py3-none-any.whl", hash = "sha256:6aa7adbddf2bd574b28c7faf6e81a735eb11f53386447896909c6968dc36807d", size = 18274, upload-time = "2023-01-30T12:47:11.931Z" },
 ]
 
 [[package]]

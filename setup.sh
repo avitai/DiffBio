@@ -115,7 +115,7 @@ command -v uv >/dev/null 2>&1 || die "uv is required but not installed"
 command -v python3 >/dev/null 2>&1 || die "python3 is required but not installed"
 
 BACKEND="$(resolve_backend)"
-SYNC_ARGS=(sync --extra dev --extra test)
+SYNC_ARGS=(sync --extra dev --extra test --extra md)
 
 case "$BACKEND" in
     cpu) ;;

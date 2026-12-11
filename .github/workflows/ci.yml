@@ -58,6 +58,19 @@ jobs:
       - name: Check the lock matches pyproject.toml
         run: uv lock --check
 
+      - name: Check the core import without JAX-MD
+        env:
+          JAX_PLATFORMS: cpu
+        run: |
+          uv run --locked --no-sync python - <<'PY'
+          from importlib.util import find_spec
+
+          assert find_spec('jax_md') is None, 'the core install contains JAX-MD'
+          import diffbio.operators
+
+          assert not hasattr(diffbio.operators, 'molecular_dynamics')
+          PY
+
       - name: Run Ruff
         run: uv run ruff check --output-format=github
 
@@ -92,7 +105,7 @@ jobs:
           - id: benchmarks
             paths: tests/benchmarks
             extra: ""
-            target: ".[dev,test,genomics,chem,benchmark]"
+            target: ".[dev,test,genomics,chem,benchmark,md]"
           - id: operators-singlecell
             paths: tests/operators/singlecell
             extra: ""
@@ -120,6 +133,7 @@ jobs:
               tests/operators/statistical
               tests/operators/variant
             extra: ""
+            target: ".[dev,test,genomics,chem,md]"
           - id: operators-toplevel
             paths: tests/operators
             extra: >-
@@ -143,6 +157,7 @@ jobs:
               --ignore=tests/operators/singlecell
               --ignore=tests/operators/statistical
               --ignore=tests/operators/variant
+            target: ".[dev,test,genomics,chem,md]"
 
     steps:
       - uses: actions/checkout@v4
@@ -266,7 +281,7 @@ jobs:
           # chem carries rdkit, which the drug-discovery, molnet and molecular-splitter
           # tests exercise. It is an extra so that installing the package does not pull a
           # chemistry toolkit, but the tests that cover it must still have it.
-          linux-editable-target: ".[dev,test,genomics,chem]"
+          linux-editable-target: ".[dev,test,genomics,chem,md]"
 
       - name: Download all coverage data artifacts
         uses: actions/download-artifact@v4
