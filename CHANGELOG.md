@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first CVE-2026-144333 and the last CVE-2026-144405, all fixed by 4.3.0, and none against
   4.3.3. No other locked package changes.
 
+### Fixed
+
+- Lennard-Jones energy supports finite gradients for `sigma` and `epsilon` at nondegenerate
+  configurations, with the same energies and position gradients.
+
 ### Changed
 
 - **Breaking:** Molecular dynamics requires `diffbio[md]` and an explicit import from

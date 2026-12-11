@@ -101,9 +101,8 @@ The total energy of a molecular system is a sum of interaction terms:
 Each potential is parameterized by a length scale ($\sigma$), energy scale
 ($\epsilon$). Lennard-Jones and Morse also accept optional switching radii.
 DiffBio's force-field and integrator configurations hold these values fixed.
-With the released JAX-MD 0.2.29 Lennard-Jones kernel, differentiation with
-respect to the potential parameters can return nonfinite values. Validate
-parameter derivatives before using them in an optimization.
+For parameter fitting, differentiate the Lennard-Jones energy produced by
+`create_energy_fn` with respect to the length scale and well depth.
 
 Forces are computed as the negative gradient of the energy with respect to
 particle positions: $\mathbf{F}_i = -\nabla_{\mathbf{r}_i} E$. Because the

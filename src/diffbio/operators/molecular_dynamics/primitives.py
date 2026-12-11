@@ -11,6 +11,7 @@ from enum import StrEnum
 from typing import Callable
 
 import jax.numpy as jnp
+from jax import Array
 from jax_md import energy, quantity, smap, space
 
 logger = logging.getLogger(__name__)
@@ -46,11 +47,20 @@ def create_displacement_fn(
         return space.free()
 
 
+# JAX-MD issue #258, fixed in PR #435 (ece4ad28). Once a release includes
+# the fix, raise the md extra floor and use the upstream kernel and pair factory.
+def _lennard_jones(dr: Array, sigma: Array, epsilon: Array) -> Array:
+    """Evaluate the released kernel without differentiating a zero denominator."""
+    positive = dr > 0
+    safe_distance = jnp.where(positive, dr, 1)
+    return jnp.where(positive, energy.lennard_jones(safe_distance, sigma, epsilon), 0)
+
+
 def create_energy_fn(
     displacement_fn: Callable,
     potential_type: PotentialType | str = PotentialType.LENNARD_JONES,
-    sigma: float = 1.0,
-    epsilon: float = 1.0,
+    sigma: float | Array = 1.0,
+    epsilon: float | Array = 1.0,
     *,
     r_onset: float = DEFAULT_R_ONSET,
     r_cutoff: float | None = DEFAULT_R_CUTOFF,
@@ -98,20 +108,21 @@ def create_energy_fn(
         dtype = jnp.result_type(sigma, epsilon, 0.0)
         sigma_array = jnp.asarray(sigma, dtype=dtype)
         epsilon_array = jnp.asarray(epsilon, dtype=dtype)
-        if r_cutoff is None:
-            return smap.pair(
-                energy.lennard_jones,
-                space.canonicalize_displacement_or_metric(displacement_fn),
-                ignore_unused_parameters=True,
-                sigma=sigma_array,
-                epsilon=epsilon_array,
+        pair_potential = _lennard_jones
+        if r_cutoff is not None:
+            max_sigma = jnp.max(sigma_array)
+            # JAX-MD's pair factory passes array radii to this float-annotated helper.
+            pair_potential = energy.multiplicative_isotropic_cutoff(
+                pair_potential,
+                jnp.asarray(r_onset, dtype=dtype) * max_sigma,  # pyright: ignore[reportArgumentType]
+                jnp.asarray(r_cutoff, dtype=dtype) * max_sigma,  # pyright: ignore[reportArgumentType]
             )
-        return energy.lennard_jones_pair(
-            displacement_fn,  # pyright: ignore[reportArgumentType]
+        return smap.pair(
+            pair_potential,
+            space.canonicalize_displacement_or_metric(displacement_fn),
+            ignore_unused_parameters=True,
             sigma=sigma_array,
             epsilon=epsilon_array,
-            r_onset=jnp.asarray(r_onset, dtype=dtype),
-            r_cutoff=jnp.asarray(r_cutoff, dtype=dtype),
         )
 
     if r_cutoff is None:
