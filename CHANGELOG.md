@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- The lock audit records temporary exceptions for three `orjson` advisories (PYSEC-2026-4403,
+  PYSEC-2026-4405 and PYSEC-2026-4406). `orjson` is transitive through JAX-MD and has no
+  fixed release. The lockfile and runtime are unchanged.
 - `uv.lock` takes filelock 4.3.3 in place of 4.2.4. PyPI lists 30 advisories against 4.2.4, the
   first CVE-2026-144333 and the last CVE-2026-144405, all fixed by 4.3.0, and none against
   4.3.3. No other locked package changes.

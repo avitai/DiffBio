@@ -410,6 +410,11 @@ order-by-type = false
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.substrax.audit-lock.ignore]
+"PYSEC-2026-4403" = "orjson arrives only through jax-md → pymatgen → pymatgen-core. DiffBio never imports orjson. Trigger: attacker-controlled JSON object keys passed to orjson.loads(). The latest PyPI release, 3.13.0, is affected and no fixed release exists. Revisit when orjson releases a fix."
+"PYSEC-2026-4405" = "orjson arrives only through jax-md → pymatgen → pymatgen-core. DiffBio never imports orjson. Trigger: passing a released memoryview to orjson.loads(), which can read freed memory. The latest PyPI release, 3.13.0, is affected and no fixed release exists. Revisit when orjson releases a fix."
+"PYSEC-2026-4406" = "orjson arrives only through jax-md → pymatgen → pymatgen-core. DiffBio never imports orjson. Trigger: attacker-controlled nested arrays passed to orjson.dumps() with compact serialization. The latest PyPI release, 3.13.0, is affected and no fixed release exists. Revisit when orjson releases a fix."
+
 [tool.uv]
 # Security floors for vulnerable transitive dependencies that have a published fix.
 # setuptools arrives through torch, tensorflow and tensorboard, which require it at
