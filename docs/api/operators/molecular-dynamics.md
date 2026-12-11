@@ -260,6 +260,6 @@ grads = jax.grad(loss_fn)(positions)
 
 | Potential | Parameters | Description |
 |-----------|------------|-------------|
-| Lennard-Jones | sigma, epsilon, cutoff | Standard 12-6 potential |
+| Lennard-Jones | sigma, epsilon, r_onset, r_cutoff | Standard 12-6 potential |
 | Soft Sphere | sigma, epsilon | Purely repulsive |
-| Morse | sigma, epsilon, alpha | Anharmonic bonded potential |
+| Morse | sigma, epsilon, alpha, r_onset, r_cutoff | Anharmonic bonded potential |

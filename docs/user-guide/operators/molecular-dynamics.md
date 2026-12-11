@@ -82,9 +82,15 @@ forces = result["forces"]   # (n_particles, dim) force vectors
 | `potential_type` | str | "lennard_jones" | Potential type: "lennard_jones", "morse", "soft_sphere" |
 | `sigma` | float | 1.0 | Length scale parameter (particle diameter) |
 | `epsilon` | float | 1.0 | Energy scale parameter (well depth) |
-| `cutoff` | float \| None | 2.5 | Cutoff distance (units of sigma). None for no cutoff |
+| `r_onset` | float | 2.0 | Distance where smooth switching starts |
+| `r_cutoff` | float \| None | 2.5 | Distance where energy and force reach zero. Use `None` for the bare potential |
 | `box_size` | float \| None | None | Periodic box size. None for free boundaries |
 | `alpha` | float | 5.0 | Morse potential width parameter |
+
+Use radii in units of sigma for Lennard-Jones and in the same units as positions
+for Morse. With switching enabled, set finite radii satisfying
+`0 <= r_onset < r_cutoff`. The soft sphere is zero at and beyond sigma and
+requires `r_cutoff=None`.
 
 ### Supported Potentials
 
@@ -99,7 +105,8 @@ lj_field = create_force_field(
     potential_type=PotentialType.LENNARD_JONES,
     sigma=1.0,
     epsilon=1.0,
-    cutoff=2.5,
+    r_onset=2.0,
+    r_cutoff=2.5,
 )
 ```
 
@@ -112,6 +119,7 @@ soft_field = create_force_field(
     potential_type=PotentialType.SOFT_SPHERE,
     sigma=1.0,
     epsilon=1.0,
+    r_cutoff=None,
 )
 ```
 
@@ -195,9 +203,13 @@ trajectory = result["trajectory"]        # (n_steps+1, n_particles, dim)
 | `potential_type` | str | "lennard_jones" | Potential type |
 | `sigma` | float | 1.0 | Potential length scale |
 | `epsilon` | float | 1.0 | Potential energy scale |
+| `r_onset` | float | 2.0 | Distance where smooth switching starts |
+| `r_cutoff` | float \| None | 2.5 | Distance where energy and force reach zero. Use `None` for the bare potential |
 | `mass` | float | 1.0 | Particle mass (uniform) |
 | `kT` | float | 1.0 | Thermal energy (for Langevin) |
 | `gamma` | float | 1.0 | Friction coefficient (for Langevin) |
+
+Integration uses the same switch configuration and potential-specific units as force evaluation.
 
 ### Integrator Types
 

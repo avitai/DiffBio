@@ -5,7 +5,7 @@ molecular energies and forces using JAX-MD's efficient implementations.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
 import jax
@@ -15,6 +15,8 @@ from flax import nnx
 from jaxtyping import Array
 
 from diffbio.operators.molecular_dynamics.primitives import (
+    DEFAULT_R_CUTOFF,
+    DEFAULT_R_ONSET,
     PotentialType,
     create_displacement_fn,
     create_energy_fn,
@@ -32,7 +34,9 @@ class ForceFieldConfig(OperatorConfig):
         potential_type: Type of potential ("lennard_jones", "morse", "soft_sphere").
         sigma: Length scale parameter (particle diameter).
         epsilon: Energy scale parameter (well depth).
-        cutoff: Cutoff distance for interactions (in units of sigma). None for no cutoff.
+        r_onset: Switch start in sigma units for Lennard-Jones and position units for Morse.
+        r_cutoff: Switch end in the same units. None disables switching and is required
+            for soft sphere, which has intrinsic finite support.
         box_size: Size of periodic box. None for non-periodic.
         alpha: Morse potential width parameter (only for morse).
         reference_positions: Optional reference positions for computing
@@ -45,7 +49,9 @@ class ForceFieldConfig(OperatorConfig):
     potential_type: str = "lennard_jones"
     sigma: float = 1.0
     epsilon: float = 1.0
-    cutoff: float | None = 2.5
+    _: KW_ONLY
+    r_onset: float = DEFAULT_R_ONSET
+    r_cutoff: float | None = DEFAULT_R_CUTOFF
     box_size: float | None = None
     alpha: float = 5.0  # Morse potential parameter
     geometric_loss_weight: float = 0.0
@@ -91,7 +97,8 @@ class ForceFieldOperator(OperatorModule):
             potential_type=config.potential_type,
             sigma=config.sigma,
             epsilon=config.epsilon,
-            cutoff=config.cutoff,
+            r_onset=config.r_onset,
+            r_cutoff=config.r_cutoff,
             alpha=config.alpha,
         )
         self._force_fn = create_force_fn(self._energy_fn)
@@ -198,7 +205,9 @@ def create_force_field(
     potential_type: str | PotentialType = PotentialType.LENNARD_JONES,
     sigma: float = 1.0,
     epsilon: float = 1.0,
-    cutoff: float | None = 2.5,
+    *,
+    r_onset: float = DEFAULT_R_ONSET,
+    r_cutoff: float | None = DEFAULT_R_CUTOFF,
     box_size: float | None = None,
     alpha: float = 5.0,
     seed: int = 42,
@@ -210,7 +219,9 @@ def create_force_field(
             or PotentialType enum.
         sigma: Particle diameter (length scale).
         epsilon: Well depth (energy scale).
-        cutoff: Cutoff distance in units of sigma. None for no cutoff.
+        r_onset: Switch start in sigma units for Lennard-Jones and position units for Morse.
+        r_cutoff: Switch end in the same units. None disables switching and is required
+            for soft sphere, which has intrinsic finite support.
         box_size: Periodic box size. None for non-periodic.
         alpha: Morse potential width parameter.
         seed: Random seed for initialization.
@@ -226,7 +237,8 @@ def create_force_field(
         potential_type=potential_type,
         sigma=sigma,
         epsilon=epsilon,
-        cutoff=cutoff,
+        r_onset=r_onset,
+        r_cutoff=r_cutoff,
         box_size=box_size,
         alpha=alpha,
     )
@@ -236,7 +248,9 @@ def create_force_field(
 def create_lennard_jones_operator(
     sigma: float = 1.0,
     epsilon: float = 1.0,
-    cutoff: float | None = 2.5,
+    *,
+    r_onset: float = DEFAULT_R_ONSET,
+    r_cutoff: float | None = DEFAULT_R_CUTOFF,
     box_size: float | None = None,
     seed: int = 42,
 ) -> ForceFieldOperator:
@@ -248,7 +262,8 @@ def create_lennard_jones_operator(
     Args:
         sigma: Particle diameter (length scale).
         epsilon: Well depth (energy scale).
-        cutoff: Cutoff distance in units of sigma. None for no cutoff.
+        r_onset: Switch start in sigma units.
+        r_cutoff: Switch end in sigma units. None disables switching.
         box_size: Periodic box size. None for non-periodic.
         seed: Random seed for initialization.
 
@@ -259,7 +274,8 @@ def create_lennard_jones_operator(
         potential_type=PotentialType.LENNARD_JONES,
         sigma=sigma,
         epsilon=epsilon,
-        cutoff=cutoff,
+        r_onset=r_onset,
+        r_cutoff=r_cutoff,
         box_size=box_size,
         seed=seed,
     )

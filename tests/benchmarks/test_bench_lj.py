@@ -109,7 +109,8 @@ class TestLJBenchmark:
         assert "dt" in result.config
         assert "sigma" in result.config
         assert "epsilon" in result.config
-        assert "cutoff" in result.config
+        assert result.config["r_onset"] == 2.0
+        assert result.config["r_cutoff"] == 2.5
         assert "box_size" in result.config
 
     def test_has_system_metadata(self, result: BenchmarkResult) -> None:
