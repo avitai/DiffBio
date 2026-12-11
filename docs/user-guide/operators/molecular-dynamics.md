@@ -205,6 +205,7 @@ trajectory = result["trajectory"]        # (n_steps+1, n_particles, dim)
 | `epsilon` | float | 1.0 | Potential energy scale |
 | `r_onset` | float | 2.0 | Distance where smooth switching starts |
 | `r_cutoff` | float \| None | 2.5 | Distance where energy and force reach zero. Use `None` for the bare potential |
+| `alpha` | float | 5.0 | Morse potential width |
 | `mass` | float | 1.0 | Particle mass (uniform) |
 | `kT` | float | 1.0 | Thermal energy (for Langevin) |
 | `gamma` | float | 1.0 | Friction coefficient (for Langevin) |

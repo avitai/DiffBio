@@ -45,6 +45,7 @@ class MDIntegratorConfig(OperatorConfig):
         mass: Particle mass (uniform for all particles).
         kT: Thermal energy for Langevin thermostat.
         gamma: Friction coefficient for Langevin dynamics.
+        alpha: Morse potential width parameter.
     """
 
     integrator_type: str = "velocity_verlet"
@@ -59,6 +60,7 @@ class MDIntegratorConfig(OperatorConfig):
     gamma: float = 1.0
     r_onset: float = DEFAULT_R_ONSET
     r_cutoff: float | None = DEFAULT_R_CUTOFF
+    alpha: float = 5.0
 
     def __post_init__(self) -> None:
         """Declare the Langevin thermostat stochastic: its random forces need a key."""
@@ -123,6 +125,7 @@ class MDIntegratorOperator(OperatorModule):
             potential_type=config.potential_type,
             sigma=config.sigma,
             epsilon=config.epsilon,
+            alpha=config.alpha,
             r_onset=config.r_onset,
             r_cutoff=config.r_cutoff,
         )
@@ -250,6 +253,7 @@ def create_integrator(
     *,
     r_onset: float = DEFAULT_R_ONSET,
     r_cutoff: float | None = DEFAULT_R_CUTOFF,
+    alpha: float = 5.0,
 ) -> MDIntegratorOperator:
     """Create an MD integrator operator.
 
@@ -268,6 +272,7 @@ def create_integrator(
         mass: Particle mass.
         kT: Thermal energy for Langevin thermostat.
         gamma: Friction coefficient for Langevin dynamics.
+        alpha: Morse potential width parameter.
         seed: Random seed for initialization.
 
     Returns:
@@ -285,6 +290,7 @@ def create_integrator(
         potential_type=potential_type,
         sigma=sigma,
         epsilon=epsilon,
+        alpha=alpha,
         r_onset=r_onset,
         r_cutoff=r_cutoff,
         mass=mass,

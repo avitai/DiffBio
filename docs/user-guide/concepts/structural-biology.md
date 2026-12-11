@@ -99,9 +99,11 @@ The total energy of a molecular system is a sum of interaction terms:
 | **Soft sphere** | $\epsilon(\sigma/r)^n$ | Repulsive-only, for soft matter |
 
 Each potential is parameterized by a length scale ($\sigma$), energy scale
-($\epsilon$), and optional cutoff distance. All parameters are differentiable
--- gradients of the energy with respect to $\sigma$ and $\epsilon$ enable
-learning force field parameters from data.
+($\epsilon$). Lennard-Jones and Morse also accept optional switching radii.
+DiffBio's force-field and integrator configurations hold these values fixed.
+With the released JAX-MD 0.2.29 Lennard-Jones kernel, differentiation with
+respect to the potential parameters can return nonfinite values. Validate
+parameter derivatives before using them in an optimization.
 
 Forces are computed as the negative gradient of the energy with respect to
 particle positions: $\mathbf{F}_i = -\nabla_{\mathbf{r}_i} E$. Because the
@@ -125,8 +127,8 @@ Two integrator types are supported:
 The integrator takes positions, velocities, and a force field, then runs a
 fixed number of steps $n_{\text{steps}}$ with time step $dt$. Because the
 number of steps is fixed at graph construction time, the entire trajectory is
-differentiable -- gradients flow from the final state back through all
-integration steps to the initial conditions and force field parameters.
+differentiable with respect to the initial conditions through the integration steps.
+Parameter fitting requires a separate, validated path with explicit trainable parameters.
 
 ### Periodic Boundary Conditions
 
@@ -147,9 +149,9 @@ DiffBio's differentiable operators enable:
 1. **Structure-function optimization**: A loss on RNA function (e.g., binding
    affinity) propagates gradients through the folding algorithm back to
    sequence parameters, enabling sequence design for desired structures
-2. **Force field fitting**: Gradients from trajectory observables (radial
-   distribution function, diffusion coefficient) update force field parameters
-   $\sigma$ and $\epsilon$ directly, replacing manual parameter tuning
+2. **Force field fitting**: A trainable potential can use trajectory observables
+   such as radial distribution or diffusion. First verify finite parameter
+   derivatives and compare with an independent numerical reference.
 3. **End-to-end MD pipelines**: A loss on a trajectory property (energy
    minimum, structural stability) flows back through the integrator and force
    field to initial conditions, enabling inverse design
