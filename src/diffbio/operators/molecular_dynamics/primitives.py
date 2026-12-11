@@ -88,36 +88,40 @@ def create_energy_fn(
             epsilon=epsilon,  # pyright: ignore[reportArgumentType]
         )
 
-    if r_cutoff is None:
-        pair_metric = space.canonicalize_displacement_or_metric(displacement_fn)
-        if potential == PotentialType.LENNARD_JONES:
+    if r_cutoff is not None and not (
+        math.isfinite(r_onset) and math.isfinite(r_cutoff) and 0 <= r_onset < r_cutoff
+    ):
+        raise ValueError("Switch bounds must be finite and satisfy 0 <= r_onset < r_cutoff")
+
+    if potential == PotentialType.LENNARD_JONES:
+        # Strong arrays keep JAX-MD's float32 constants from rounding weak float64 values.
+        dtype = jnp.result_type(sigma, epsilon, 0.0)
+        sigma_array = jnp.asarray(sigma, dtype=dtype)
+        epsilon_array = jnp.asarray(epsilon, dtype=dtype)
+        if r_cutoff is None:
             return smap.pair(
                 energy.lennard_jones,
-                pair_metric,
+                space.canonicalize_displacement_or_metric(displacement_fn),
                 ignore_unused_parameters=True,
-                sigma=sigma,
-                epsilon=epsilon,
+                sigma=sigma_array,
+                epsilon=epsilon_array,
             )
+        return energy.lennard_jones_pair(
+            displacement_fn,  # pyright: ignore[reportArgumentType]
+            sigma=sigma_array,
+            epsilon=epsilon_array,
+            r_onset=jnp.asarray(r_onset, dtype=dtype),
+            r_cutoff=jnp.asarray(r_cutoff, dtype=dtype),
+        )
+
+    if r_cutoff is None:
         return smap.pair(
             energy.morse,
-            pair_metric,
+            space.canonicalize_displacement_or_metric(displacement_fn),
             ignore_unused_parameters=True,
             sigma=sigma,
             epsilon=epsilon,
             alpha=alpha,
-        )
-
-    if not (math.isfinite(r_onset) and math.isfinite(r_cutoff) and 0 <= r_onset < r_cutoff):
-        raise ValueError("Switch bounds must be finite and satisfy 0 <= r_onset < r_cutoff")
-
-    if potential == PotentialType.LENNARD_JONES:
-        return energy.lennard_jones_pair(
-            displacement_fn,  # pyright: ignore[reportArgumentType]
-            # JAX-MD keeps explicit float64 arrays and downcasts Python scalars.
-            sigma=jnp.asarray(sigma),
-            epsilon=jnp.asarray(epsilon),
-            r_onset=jnp.asarray(r_onset),
-            r_cutoff=jnp.asarray(r_cutoff),
         )
     return energy.morse_pair(
         displacement_fn,  # pyright: ignore[reportArgumentType]

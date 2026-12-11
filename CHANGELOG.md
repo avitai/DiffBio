@@ -29,8 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scaling or default switch affected the calculation.
 - The development setup installs the MD extra for local test collection.
   Morse integrators expose the same `alpha` parameter as force fields, and the
-  switched Lennard-Jones potential preserves float64 configuration values
-  when constructed in an x64 context.
+  Lennard-Jones paths preserve float64 configuration values when constructed
+  in an x64 context.
 - The sibling dependencies are pinned exactly, where each was a floor: `avitai-artifex==0.1.15`,
   `calibrax==0.1.24` (floor 0.1.17), `datarax==0.1.17`, `opifex==0.2.14` (floor 0.2.10) and
   `substrax==0.1.40` (floor 0.1.25). The lock moves flax 0.12.9 to 0.12.12 and scikit-learn
