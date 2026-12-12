@@ -973,7 +973,7 @@ wheels = [
 
 [[package]]
 name = "diffbio"
-version = "0.1.11"
+version = "0.1.12"
 source = { editable = "." }
 dependencies = [
     { name = "anndata" },
@@ -1264,7 +1264,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'torch-io'", specifier = ">=1.13.0" },
     { name = "wemake-python-styleguide", marker = "extra == 'dev'", specifier = ">=1.0" },
 ]
-provides-extras = ["md", "all", "benchmark", "chem", "cuda-dev", "cuda12", "dev", "docs", "genomics", "metal", "soft-ops-advanced", "soft-ops-ot", "test", "torch-io"]
+provides-extras = ["all", "benchmark", "chem", "cuda-dev", "cuda12", "dev", "docs", "genomics", "md", "metal", "soft-ops-advanced", "soft-ops-ot", "test", "torch-io"]
 
 [package.metadata.requires-dev]
 dev = [
