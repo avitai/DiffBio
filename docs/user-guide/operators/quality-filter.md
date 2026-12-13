@@ -13,6 +13,7 @@ Quality filtering removes or down-weights low-quality bases before downstream an
 ```python
 import jax.numpy as jnp
 from diffbio.operators import DifferentiableQualityFilter, QualityFilterConfig
+from datarax.core.element_batch import Element
 
 # Configure filter
 config = QualityFilterConfig(initial_threshold=20.0)
@@ -26,7 +27,7 @@ quality = jnp.array([30.0, 25.0, 10.0, 35.0, 15.0, 28.0])  # Phred scores
 
 # Apply filtering
 data = {"sequence": sequence, "quality_scores": quality}
-result, _, _ = filter_op.apply(data, {}, None)
+result = filter_op.apply(Element(data)).data
 
 print(f"Original sequence sum: {sequence.sum():.2f}")
 print(f"Filtered sequence sum: {result['sequence'].sum():.2f}")
@@ -85,14 +86,15 @@ class DifferentiableQualityFilter(OperatorModule):
 #### apply()
 
 ```python
+import jax
+from typing import Any
+from datarax.core.element_batch import Element
 def apply(
     self,
-    data: PyTree,
-    state: PyTree,
-    metadata: dict | None,
+    element: Element,
     key: jax.Array | None = None,
-    stats: dict | None = None,
-) -> tuple[PyTree, PyTree, dict | None]:
+    stats: dict[str, Any] | None = None,
+) -> Element:
     """Apply soft quality filtering to sequence data.
 
     Expected data keys:
@@ -170,13 +172,14 @@ print(filter_op.threshold)  # nnx.Param with value 20.0
 import jax
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def pipeline_loss(filter_op, sequences, qualities, targets):
     """Loss function for downstream task."""
     filtered_seqs = []
     for seq, qual in zip(sequences, qualities):
         data = {"sequence": seq, "quality_scores": qual}
-        result, _, _ = filter_op.apply(data, {}, None)
+        result = filter_op.apply(Element(data)).data
         filtered_seqs.append(result['sequence'])
 
     predictions = downstream_model(filtered_seqs)
@@ -240,6 +243,7 @@ from diffbio.operators.alignment import (
     SmoothSmithWaterman, SmithWatermanConfig,
     create_dna_scoring_matrix,
 )
+from datarax.core.element_batch import Element
 
 # Create operators
 filter_config = QualityFilterConfig(initial_threshold=20.0)
@@ -254,15 +258,15 @@ def filtered_alignment(seq1, qual1, seq2, qual2):
     data1 = {"sequence": seq1, "quality_scores": qual1}
     data2 = {"sequence": seq2, "quality_scores": qual2}
 
-    filtered1, _, _ = filter_op.apply(data1, {}, None)
-    filtered2, _, _ = filter_op.apply(data2, {}, None)
+    filtered1 = filter_op.apply(Element(data1)).data
+    filtered2 = filter_op.apply(Element(data2)).data
 
     # Align filtered sequences
     align_data = {
         "seq1": filtered1['sequence'],
         "seq2": filtered2['sequence'],
     }
-    result, _, _ = aligner.apply(align_data, {}, None)
+    result = aligner.apply(Element(align_data)).data
     return result["score"]
 
 # Gradient flows through both filter and alignment
@@ -278,14 +282,14 @@ def batch_filter(filter_op, sequences, qualities):
     filtered = []
     for seq, qual in zip(sequences, qualities):
         data = {"sequence": seq, "quality_scores": qual}
-        result, _, _ = filter_op.apply(data, {}, None)
+        result = filter_op.apply(Element(data)).data
         filtered.append(result['sequence'])
     return jnp.stack(filtered)
 
 # Or use vmap for efficiency
 def single_filter(filter_op, seq, qual):
     data = {"sequence": seq, "quality_scores": qual}
-    result, _, _ = filter_op.apply(data, {}, None)
+    result = filter_op.apply(Element(data)).data
     return result['sequence']
 
 batch_filter_vmap = jax.vmap(
@@ -327,7 +331,7 @@ sequence = jnp.eye(4)[jnp.array([0, 1, 2, 3, 0, 1, 2, 3])]
 quality = jnp.array([35, 30, 15, 40, 10, 25, 8, 32])
 
 data = {"sequence": sequence, "quality_scores": quality}
-result, _, _ = filter_op.apply(data, {}, None)
+result = filter_op.apply(Element(data)).data
 
 fig, axes = plt.subplots(1, 2, figsize=(12, 4))
 

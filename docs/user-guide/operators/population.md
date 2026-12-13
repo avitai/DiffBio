@@ -23,6 +23,7 @@ from diffbio.operators.population import (
     AncestryEstimatorConfig,
     create_ancestry_estimator,
 )
+from datarax.core.element_batch import Element
 
 # Configure estimator
 config = AncestryEstimatorConfig(
@@ -41,7 +42,7 @@ estimator = DifferentiableAncestryEstimator(config, rngs=rngs)
 data = {
     "genotypes": genotype_matrix,  # (n_samples, n_snps), values 0/1/2
 }
-result, state, metadata = estimator.apply(data, {}, None)
+result = estimator.apply(Element(data)).data
 
 # Get ancestry proportions
 ancestry = result["ancestry_proportions"]  # (n_samples, K)
@@ -119,6 +120,7 @@ config_sharp = AncestryEstimatorConfig(temperature=0.1)
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 estimator = create_ancestry_estimator(n_snps=10000, n_populations=5)
 optimizer = optax.adam(1e-3)
@@ -126,7 +128,7 @@ opt_state = optimizer.init(nnx.state(estimator, nnx.Param))
 
 def loss_fn(model, genotypes):
     """Reconstruction loss for unsupervised training."""
-    result, _, _ = model.apply({"genotypes": genotypes}, {}, None)
+    result = model.apply(Element({"genotypes": genotypes})).data
 
     # Reconstruction loss
     recon_loss = jnp.mean((result["reconstructed"] - genotypes) ** 2)
@@ -160,7 +162,7 @@ With known population labels:
 ```python
 def supervised_loss(model, genotypes, true_labels):
     """Cross-entropy loss for supervised training."""
-    result, _, _ = model.apply({"genotypes": genotypes}, {}, None)
+    result = model.apply(Element({"genotypes": genotypes})).data
 
     # One-hot encode true labels
     true_onehot = jax.nn.one_hot(true_labels, num_classes=K)
@@ -175,9 +177,10 @@ def supervised_loss(model, genotypes, true_labels):
 ### Inference
 
 ```python
+from datarax.core.element_batch import Element
 estimator.eval()
 
-result, _, _ = estimator.apply({"genotypes": test_genotypes}, {}, None)
+result = estimator.apply(Element({"genotypes": test_genotypes})).data
 
 # Get ancestry proportions
 ancestry = result["ancestry_proportions"]  # (n_samples, K)

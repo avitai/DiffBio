@@ -190,15 +190,16 @@ See the [Soft Operations concept guide](../concepts/soft-operations.md) for a de
 All DiffBio operators implement the Datarax `OperatorModule` interface:
 
 ```python
+import jax
+from typing import Any
+from datarax.core.element_batch import Element
 class OperatorModule:
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[PyTree, PyTree, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Transform data through the operator.
 
         Args:
@@ -231,6 +232,7 @@ class MyOperatorConfig(OperatorConfig):
 
 ```python
 from diffbio.operators import DifferentiableQualityFilter, QualityFilterConfig
+from datarax.core.element_batch import Element
 
 # 1. Create configuration
 config = QualityFilterConfig(initial_threshold=20.0)
@@ -245,7 +247,7 @@ data = {
 }
 
 # 4. Apply operator
-result_data, state, metadata = operator.apply(data, {}, None)
+result_data = operator.apply(Element(data)).data
 ```
 
 ## Composing Operators
@@ -256,6 +258,7 @@ Operators can be composed into pipelines using Datarax's composition utilities:
 
 ```python
 from datarax.operators import CompositeOperatorModule
+from datarax.core.element_batch import Element
 
 # Chain operators sequentially
 pipeline = CompositeOperatorModule([
@@ -265,23 +268,25 @@ pipeline = CompositeOperatorModule([
 ])
 
 # Apply entire pipeline
-result, state, meta = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 ```
 
 ### Manual Composition
 
 ```python
+from datarax.core.element_batch import Element
+
 def my_pipeline(data):
     # Step 1: Quality filtering
-    data, state, meta = quality_filter.apply(data, {}, None)
+    elem = quality_filter.apply(Element(data))
 
     # Step 2: Alignment
-    data, state, meta = aligner.apply(data, state, meta)
+    elem = aligner.apply(elem)
 
     # Step 3: Pileup
-    data, state, meta = pileup_op.apply(data, state, meta)
+    elem = pileup_op.apply(elem)
 
-    return data
+    return elem.data
 ```
 
 ## Learnable Parameters
@@ -327,10 +332,11 @@ All operators are compatible with JAX transformations:
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 @jax.jit
 def apply_operator(data):
-    result, _, _ = operator.apply(data, {}, None)
+    result = operator.apply(Element(data)).data
     return result
 
 # Fast execution after first compile
@@ -342,7 +348,7 @@ result = apply_operator(data)
 ```python
 # Process batch of inputs
 def single_apply(single_data):
-    result, _, _ = operator.apply(single_data, {}, None)
+    result = operator.apply(Element(single_data)).data
     return result
 
 batch_apply = jax.vmap(single_apply)
@@ -353,7 +359,7 @@ batch_results = batch_apply(batch_data)
 
 ```python
 def loss_fn(data):
-    result, _, _ = operator.apply(data, {}, None)
+    result = operator.apply(Element(data)).data
     return result['score'].mean()
 
 # Compute gradients w.r.t. operator parameters
@@ -381,7 +387,8 @@ aligner = SmoothSmithWaterman(config, scoring_matrix=scoring)
 When implementing custom operators, preserve input data keys:
 
 ```python
-def apply(self, data, state, metadata, ...):
+def apply(self, element: Element, key=None, stats=None) -> Element:
+    data = element.data
     result = self.process(data['input'])
 
     # Good: Preserve input keys
@@ -390,7 +397,7 @@ def apply(self, data, state, metadata, ...):
         'output': result,
     }
 
-    return transformed_data, state, metadata
+    return element.replace(data=transformed_data)
 ```
 
 ### 3. Use Appropriate Temperature
@@ -411,7 +418,7 @@ Always JIT-compile hot paths:
 def process_batch(operator, batch_data):
     results = []
     for data in batch_data:
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
         results.append(result)
     return results
 ```

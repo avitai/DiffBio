@@ -271,6 +271,7 @@ from diffbio.operators.drug_discovery import (
     DEFAULT_ATOM_FEATURES,
 )
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Create predictor
 config = MolecularPropertyConfig(
@@ -290,7 +291,7 @@ data = {
     "adjacency": adjacency,
     "edge_features": edge_features,
 }
-result, _, _ = predictor.apply(data, {}, None)
+result = predictor.apply(Element(data)).data
 predictions = result["predictions"]  # (1,)
 ```
 
@@ -304,6 +305,7 @@ from diffbio.operators.drug_discovery import (
     DEFAULT_ATOM_FEATURES,
 )
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Create fingerprint operator
 config = MolecularFingerprintConfig(
@@ -318,7 +320,7 @@ fp_op = DifferentiableMolecularFingerprint(config, rngs=nnx.Rngs(42))
 # Compute fingerprint
 node_features, adjacency, _ = smiles_to_graph("c1ccccc1")
 data = {"node_features": node_features, "adjacency": adjacency}
-result, _, _ = fp_op.apply(data, {}, None)
+result = fp_op.apply(Element(data)).data
 fingerprint = result["fingerprint"]  # (256,)
 ```
 
@@ -335,6 +337,7 @@ from diffbio.operators.drug_discovery import (
     DEFAULT_ATOM_FEATURES,
 )
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Using factory function for ECFP4-like fingerprints
 ecfp4_op = create_ecfp4_operator(n_bits=2048, rngs=nnx.Rngs(0))
@@ -358,7 +361,7 @@ data = {
     "node_features": node_features,
     "adjacency": adjacency,
 }
-result, _, _ = fp_op.apply(data, {}, None)
+result = fp_op.apply(Element(data)).data
 fingerprint = result["fingerprint"]  # (2048,)
 
 # Or compute directly from SMILES (RDKit mode)
@@ -369,7 +372,7 @@ config_rdkit = CircularFingerprintConfig(
 )
 fp_op_rdkit = CircularFingerprintOperator(config_rdkit, rngs=nnx.Rngs(0))
 data = {"smiles": "c1ccccc1"}
-result, _, _ = fp_op_rdkit.apply(data, {}, None)
+result = fp_op_rdkit.apply(Element(data)).data
 ```
 
 ### Similarity Computation
@@ -382,6 +385,7 @@ from diffbio.operators.drug_discovery import (
 )
 from flax import nnx
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Using operator
 config = MolecularSimilarityConfig(similarity_type="tanimoto")
@@ -391,7 +395,7 @@ fp1 = jnp.array([1.0, 0.5, 0.0, 0.8])
 fp2 = jnp.array([0.9, 0.6, 0.1, 0.7])
 
 data = {"fingerprint_a": fp1, "fingerprint_b": fp2}
-result, _, _ = sim_op.apply(data, {}, None)
+result = sim_op.apply(Element(data)).data
 similarity = result["similarity"]
 
 # Using standalone function
@@ -424,6 +428,7 @@ from diffbio.operators.drug_discovery import (
     smiles_to_graph,
     DEFAULT_ATOM_FEATURES,
 )
+from datarax.core.element_batch import Element
 
 predictor = create_property_predictor(
     hidden_dim=32,
@@ -439,7 +444,7 @@ data = {
 }
 
 def loss_fn(model, data):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     return result["predictions"].sum()
 
 # Compute gradients with nnx.grad

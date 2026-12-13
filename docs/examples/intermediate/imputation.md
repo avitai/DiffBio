@@ -17,12 +17,13 @@ uv run python examples/singlecell/imputation.py
 
 ```python
 from diffbio.operators.singlecell import DifferentiableDiffusionImputer, DiffusionImputerConfig
+from datarax.core.element_batch import Element
 
 config = DiffusionImputerConfig(n_neighbors=5, diffusion_t=3, decay=1.0)
 imputer = DifferentiableDiffusionImputer(config, rngs=nnx.Rngs(0))
 
 data = {"counts": observed}
-result, state, metadata = imputer.apply(data, {}, None)
+result = imputer.apply(Element(data)).data
 imputed = result["imputed_counts"]
 ```
 

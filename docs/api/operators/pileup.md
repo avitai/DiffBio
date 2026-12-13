@@ -62,7 +62,7 @@ data = {
     "quality": quality,
 }
 
-result_data, state, metadata = pileup_op.apply(data, {}, None)
+result_data = pileup_op.apply(Element(data)).data
 pileup = result_data["pileup"]
 ```
 
@@ -70,10 +70,11 @@ pileup = result_data["pileup"]
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def pileup_loss(pileup_op, reads, positions, quality, target_pileup):
     data = {"reads": reads, "positions": positions, "quality": quality}
-    result, _, _ = pileup_op.apply(data, {}, None)
+    result = pileup_op.apply(Element(data)).data
     return jnp.mean((result["pileup"] - target_pileup) ** 2)
 
 grads = jax.grad(pileup_loss)(pileup_op, reads, positions, quality, target)

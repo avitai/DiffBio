@@ -162,6 +162,7 @@ from diffbio.operators.drug_discovery import (
     smiles_to_graph,
     DEFAULT_ATOM_FEATURES,
 )
+from datarax.core.element_batch import Element
 
 # Create predictor for real molecules (39 atom features)
 predictor = create_property_predictor(
@@ -188,7 +189,7 @@ data = {
     "adjacency": adjacency,
     "edge_features": edge_features,
 }
-result, state, metadata = predictor.apply(data, {}, None)
+result = predictor.apply(Element(data)).data
 
 predictions = result["predictions"]  # (num_tasks,)
 graph_repr = result["graph_representation"]  # (hidden_dim,)
@@ -217,7 +218,7 @@ config = MolecularPropertyConfig(
 )
 predictor = MolecularPropertyPredictor(config, rngs=nnx.Rngs(42))
 
-result, _, _ = predictor.apply(data, {}, None)
+result = predictor.apply(Element(data)).data
 predictions = result["predictions"]  # (5,)
 ```
 
@@ -247,6 +248,7 @@ from diffbio.operators.drug_discovery import (
     ADMET_TASK_TYPES,
     smiles_to_graph,
 )
+from datarax.core.element_batch import Element
 
 # Create predictor (quick start)
 admet = create_admet_predictor(hidden_dim=256, num_layers=3)
@@ -269,7 +271,7 @@ data = {
     "adjacency": adjacency,
     "edge_features": edge_features,
 }
-result, _, _ = admet.apply(data, {}, None)
+result = admet.apply(Element(data)).data
 
 predictions = result["predictions"]  # (22,) for all ADMET tasks
 print(f"BBB permeability: {predictions[6]:.3f}")  # BBB_Martins is index 6
@@ -331,6 +333,7 @@ from diffbio.operators.drug_discovery import (
     create_maccs_operator,
     smiles_to_graph,
 )
+from datarax.core.element_batch import Element
 
 # Create operator (quick start)
 maccs = create_maccs_operator(differentiable=True, temperature=1.0)
@@ -351,7 +354,7 @@ data = {
     "node_features": node_features,
     "adjacency": adjacency,
 }
-result, _, _ = maccs.apply(data, {}, None)
+result = maccs.apply(Element(data)).data
 
 fingerprint = result["fingerprint"]  # (166,) soft bits in [0, 1]
 ```
@@ -369,7 +372,7 @@ maccs = MACCSKeysOperator(config, rngs=nnx.Rngs(42))
 
 # Input: molecular graph
 data = {"node_features": node_features, "adjacency": adjacency}
-result, _, _ = maccs.apply(data, {}, None)
+result = maccs.apply(Element(data)).data
 # Output: soft probabilities in [0, 1]
 ```
 
@@ -381,7 +384,7 @@ maccs = MACCSKeysOperator(config, rngs=nnx.Rngs(0))
 
 # Input: SMILES string
 data = {"smiles": "CCO"}
-result, _, _ = maccs.apply(data, {}, None)
+result = maccs.apply(Element(data)).data
 # Output: binary fingerprint
 ```
 
@@ -419,6 +422,7 @@ from diffbio.operators.drug_discovery import (
     create_attentive_fp,
     smiles_to_graph,
 )
+from datarax.core.element_batch import Element
 
 # Create operator (quick start)
 afp = create_attentive_fp(hidden_dim=200, out_dim=256, num_layers=2)
@@ -440,7 +444,7 @@ data = {
     "adjacency": adjacency,
     "edge_features": edge_features,
 }
-result, _, _ = afp.apply(data, {}, None)
+result = afp.apply(Element(data)).data
 
 fingerprint = result["fingerprint"]  # (256,)
 attention = result["attention_weights"]  # Interpretability
@@ -490,6 +494,7 @@ from diffbio.operators.drug_discovery import (
     create_fingerprint_operator,
     DEFAULT_ATOM_FEATURES,
 )
+from datarax.core.element_batch import Element
 
 # Create fingerprint operator
 fingerprint_op = create_fingerprint_operator(
@@ -514,7 +519,7 @@ data = {
     "node_features": node_features,
     "adjacency": adjacency,
 }
-result, _, _ = fingerprint_op.apply(data, {}, None)
+result = fingerprint_op.apply(Element(data)).data
 
 fingerprint = result["fingerprint"]  # (256,)
 ```
@@ -536,8 +541,8 @@ fingerprint = result["fingerprint"]  # (256,)
 fp1_data = {"node_features": node_features1, "adjacency": adj1}
 fp2_data = {"node_features": node_features2, "adjacency": adj2}
 
-result1, _, _ = fingerprint_op.apply(fp1_data, {}, None)
-result2, _, _ = fingerprint_op.apply(fp2_data, {}, None)
+result1 = fingerprint_op.apply(Element(fp1_data)).data
+result2 = fingerprint_op.apply(Element(fp2_data)).data
 
 fp1 = result1["fingerprint"]
 fp2 = result2["fingerprint"]
@@ -582,6 +587,7 @@ from diffbio.operators.drug_discovery import (
     DEFAULT_ATOM_FEATURES,
 )
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Using factory function (recommended)
 ecfp4_op = create_ecfp4_operator(n_bits=2048, rngs=nnx.Rngs(0))
@@ -594,7 +600,7 @@ data = {
     "node_features": node_features,
     "adjacency": adjacency,
 }
-result, _, _ = ecfp4_op.apply(data, {}, None)
+result = ecfp4_op.apply(Element(data)).data
 fingerprint = result["fingerprint"]  # (2048,) soft probabilities
 ```
 
@@ -642,7 +648,7 @@ fp_op = CircularFingerprintOperator(config, rngs=nnx.Rngs(42))
 
 # Input: molecular graph
 data = {"node_features": node_features, "adjacency": adjacency}
-result, _, _ = fp_op.apply(data, {}, None)
+result = fp_op.apply(Element(data)).data
 # Output: soft probabilities in [0, 1]
 ```
 
@@ -658,7 +664,7 @@ fp_op = CircularFingerprintOperator(config, rngs=nnx.Rngs(0))
 
 # Input: SMILES string
 data = {"smiles": "CCO"}
-result, _, _ = fp_op.apply(data, {}, None)
+result = fp_op.apply(Element(data)).data
 # Output: binary fingerprint
 ```
 
@@ -681,14 +687,15 @@ result, _, _ = fp_op.apply(data, {}, None)
 ```python
 import jax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Create differentiable fingerprint operator
 ecfp4_op = create_ecfp4_operator(n_bits=256, rngs=nnx.Rngs(0))
 
 def similarity_loss(fp_op, query_data, target_data):
     """Optimize fingerprint similarity."""
-    query_result, _, _ = fp_op.apply(query_data, {}, None)
-    target_result, _, _ = fp_op.apply(target_data, {}, None)
+    query_result = fp_op.apply(Element(query_data)).data
+    target_result = fp_op.apply(Element(target_data)).data
 
     query_fp = query_result["fingerprint"]
     target_fp = target_result["fingerprint"]
@@ -727,6 +734,7 @@ from diffbio.operators.drug_discovery import (
     cosine_similarity,
     dice_similarity,
 )
+from datarax.core.element_batch import Element
 
 # Create similarity operator
 sim_op = create_similarity_operator(similarity_type="tanimoto", rngs=nnx.Rngs(0))
@@ -740,7 +748,7 @@ data = {
     "fingerprint_a": fp1,
     "fingerprint_b": fp2,
 }
-result, _, _ = sim_op.apply(data, {}, None)
+result = sim_op.apply(Element(data)).data
 
 similarity = result["similarity"]  # scalar in [0, 1]
 ```
@@ -803,6 +811,7 @@ from diffbio.operators.drug_discovery import (
     MolecularPropertyConfig,
     DEFAULT_ATOM_FEATURES,
 )
+from datarax.core.element_batch import Element
 
 # Create predictor
 config = MolecularPropertyConfig(
@@ -824,7 +833,7 @@ for smiles in smiles_list:
         "adjacency": adjacency,
         "edge_features": edge_features,
     }
-    result, _, _ = predictor.apply(data, {}, None)
+    result = predictor.apply(Element(data)).data
     predictions.append(result["predictions"])
 
 predictions = jnp.stack(predictions)  # (4, 1)
@@ -839,6 +848,7 @@ from diffbio.operators.drug_discovery import (
     tanimoto_similarity,
     DEFAULT_ATOM_FEATURES,
 )
+from datarax.core.element_batch import Element
 
 # Create fingerprint operator
 fp_op = create_fingerprint_operator(
@@ -850,9 +860,7 @@ fp_op = create_fingerprint_operator(
 # Query molecule
 query_smiles = "c1ccc(O)cc1"  # Phenol
 query_node, query_adj, _ = smiles_to_graph(query_smiles)
-query_result, _, _ = fp_op.apply(
-    {"node_features": query_node, "adjacency": query_adj}, {}, None
-)
+query_result = fp_op.apply(Element({"node_features": query_node, "adjacency": query_adj})).data
 query_fp = query_result["fingerprint"]
 
 # Screen database
@@ -861,9 +869,7 @@ similarities = []
 
 for smiles in database:
     node_features, adjacency, _ = smiles_to_graph(smiles)
-    result, _, _ = fp_op.apply(
-        {"node_features": node_features, "adjacency": adjacency}, {}, None
-    )
+    result = fp_op.apply(Element({"node_features": node_features, "adjacency": adjacency})).data
     sim = tanimoto_similarity(query_fp, result["fingerprint"])
     similarities.append((smiles, float(sim)))
 
@@ -881,6 +887,7 @@ for smiles, sim in similarities:
 import jax
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Create predictor
 config = MolecularPropertyConfig(
@@ -896,7 +903,7 @@ optimizer = optax.adam(1e-3)
 opt_state = optimizer.init(nnx.state(predictor, nnx.Param))
 
 def loss_fn(model, data, target):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     return jnp.mean((result["predictions"] - target) ** 2)
 
 @nnx.jit
@@ -912,19 +919,20 @@ def train_step(model, opt_state, data, target):
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Verify gradients flow through entire pipeline
 def end_to_end_loss(predictor, fingerprint_op, sim_op, data1, data2):
     # Fingerprints
-    fp1 = fingerprint_op.apply(data1, {}, None)[0]["fingerprint"]
-    fp2 = fingerprint_op.apply(data2, {}, None)[0]["fingerprint"]
+    fp1 = fingerprint_op.apply(Element(data1)).data["fingerprint"]
+    fp2 = fingerprint_op.apply(Element(data2)).data["fingerprint"]
 
     # Similarity
     sim_data = {"fingerprint_a": fp1, "fingerprint_b": fp2}
-    sim = sim_op.apply(sim_data, {}, None)[0]["similarity"]
+    sim = sim_op.apply(Element(sim_data)).data["similarity"]
 
     # Property prediction
-    pred1 = predictor.apply(data1, {}, None)[0]["predictions"]
+    pred1 = predictor.apply(Element(data1)).data["predictions"]
 
     return sim + pred1.sum()
 

@@ -35,6 +35,7 @@ DeepVariant-style end-to-end differentiable variant calling pipeline with CNN cl
 from diffbio.pipelines import create_enhanced_variant_calling_pipeline
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create pipeline
 pipeline = create_enhanced_variant_calling_pipeline(
@@ -54,7 +55,7 @@ data = {
 }
 
 # Run pipeline
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 predictions = jnp.argmax(result["probabilities"], axis=-1)
 ```
 

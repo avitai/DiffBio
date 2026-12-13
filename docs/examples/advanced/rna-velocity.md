@@ -192,7 +192,7 @@ input_data = {
     "unspliced": data["unspliced"],
 }
 
-result, _, _ = velocity_op.apply(input_data, {}, None)
+result = velocity_op.apply(Element(input_data)).data
 
 # Extract outputs
 velocity = result["velocity"]
@@ -353,6 +353,7 @@ Phase plot statistics for gene 50:
 
 ```python
 from diffbio.losses import VelocityConsistencyLoss
+from datarax.core.element_batch import Element
 
 # Velocity consistency loss: predicted velocity should match observed dynamics
 consistency_loss = VelocityConsistencyLoss(temperature=1.0)
@@ -366,7 +367,7 @@ def reconstruction_loss(projected, observed):
 def total_loss(velocity_op, spliced, unspliced):
     """Combined velocity estimation loss."""
     input_data = {"spliced": spliced, "unspliced": unspliced}
-    result, _, _ = velocity_op.apply(input_data, {}, None)
+    result = velocity_op.apply(Element(input_data)).data
 
     # Velocity consistency
     v_loss = consistency_loss(
@@ -440,7 +441,7 @@ Epoch 50: Loss = 0.054321
 
 ```python
 # Order cells by latent time
-result, _, _ = velocity_op.apply(input_data, {}, None)
+result = velocity_op.apply(Element(input_data)).data
 latent_time = result["latent_time"]
 
 # Sort cells
@@ -509,7 +510,7 @@ Velocity magnitude analysis:
 # Verify gradient flow through the velocity computation
 def simple_loss(velocity_op, spliced, unspliced):
     input_data = {"spliced": spliced, "unspliced": unspliced}
-    result, _, _ = velocity_op.apply(input_data, {}, None)
+    result = velocity_op.apply(Element(input_data)).data
     return result["velocity"].sum()
 
 def loss_fn(velocity_op):

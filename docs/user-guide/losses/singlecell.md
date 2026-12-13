@@ -53,11 +53,12 @@ Where $H$ is the entropy of batch distribution among neighbors.
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def harmony_loss(model, features, batch_ids):
     """Train batch correction model."""
     data = {"features": features, "batch_ids": batch_ids}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     # Negate to maximize mixing
     return -batch_loss(result["corrected_features"], batch_ids)
@@ -115,7 +116,7 @@ Where:
 def clustering_loss(model, features):
     """Train clustering model."""
     data = {"features": features}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     return cluster_loss(
         result["embeddings"],
@@ -177,7 +178,7 @@ Where $T_{ij}$ is the transition probability from cell $i$ to $j$.
 def velocity_model_loss(model, spliced, unspliced, future_spliced):
     """Train RNA velocity model."""
     data = {"spliced": spliced, "unspliced": unspliced}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     return velocity_loss(
         spliced,
@@ -195,6 +196,7 @@ from diffbio.losses.singlecell_losses import (
     BatchMixingLoss,
     ClusteringCompactnessLoss,
 )
+from datarax.core.element_batch import Element
 
 batch_loss = BatchMixingLoss(n_neighbors=15)
 cluster_loss = ClusteringCompactnessLoss()
@@ -202,7 +204,7 @@ cluster_loss = ClusteringCompactnessLoss()
 def combined_scrnaseq_loss(model, features, batch_ids):
     """Combined loss for single-cell integration."""
     data = {"features": features, "batch_ids": batch_ids}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     # Batch mixing (maximize)
     l_batch = -batch_loss(result["embeddings"], batch_ids)

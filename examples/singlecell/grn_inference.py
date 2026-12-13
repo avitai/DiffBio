@@ -47,6 +47,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -173,7 +174,7 @@ data_grn = {
     "counts": counts,
     "tf_indices": tf_indices,
 }
-result_grn, state_grn, meta_grn = grn_op.apply(data_grn, {}, None)
+result_grn = grn_op.apply(Element(data_grn)).data
 
 grn_matrix = result_grn["grn_matrix"]
 tf_activity = result_grn["tf_activity"]
@@ -315,7 +316,7 @@ print("=== Gradient Flow Verification ===\n")
 def loss_fn_grn(input_counts):
     """Scalar loss from inferred GRN matrix (counts only)."""
     d = {"counts": input_counts, "tf_indices": tf_indices}
-    res, _, _ = grn_op.apply(d, {}, None)
+    res = grn_op.apply(Element(d)).data
     return res["grn_matrix"].sum()
 
 
@@ -332,7 +333,7 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_grn)))}")
 def loss_fn_activity(input_counts):
     """Scalar loss from TF activity (counts only)."""
     d = {"counts": input_counts, "tf_indices": tf_indices}
-    res, _, _ = grn_op.apply(d, {}, None)
+    res = grn_op.apply(Element(d)).data
     return res["tf_activity"].sum()
 
 
@@ -351,8 +352,8 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_act)))}")
 # %%
 print("=== JIT Compilation ===\n")
 
-jit_grn = jax.jit(lambda d: grn_op.apply(d, {}, None))
-result_jit_grn, _, _ = jit_grn(data_grn)
+jit_grn = jax.jit(lambda d: grn_op.apply(Element(d)))
+result_jit_grn = jit_grn(data_grn).data
 match_grn = jnp.allclose(
     result_grn["grn_matrix"],
     result_jit_grn["grn_matrix"],
@@ -388,7 +389,7 @@ for temp in [0.01, 0.05, 0.1, 0.5, 1.0]:
         sparsity_temperature=temp,
     )
     op = DifferentiableGRN(cfg, rngs=nnx.Rngs(0))
-    res, _, _ = op.apply(data_grn, {}, None)
+    res = op.apply(Element(data_grn)).data
     grn = res["grn_matrix"]
     sparsity = float((jnp.abs(grn) < 0.01).mean())
     value_range = float(jnp.abs(grn).max())
@@ -414,7 +415,7 @@ for n_heads in [1, 2, 4, 8]:
         sparsity_temperature=0.1,
     )
     op = DifferentiableGRN(cfg, rngs=nnx.Rngs(0))
-    res, _, _ = op.apply(data_grn, {}, None)
+    res = op.apply(Element(data_grn)).data
     grn = res["grn_matrix"]
     grn_a = jnp.abs(grn)
 
@@ -451,7 +452,7 @@ for n_c in [20, 50, 100, 200]:
     cts = cts.at[:, :n_tfs].set(tf_expr)
 
     d = {"counts": cts, "tf_indices": tf_indices}
-    res, _, _ = grn_op.apply(d, {}, None)
+    res = grn_op.apply(Element(d)).data
     grn = res["grn_matrix"]
     grn_a = jnp.abs(grn)
     pred_bin = (grn_a > 0.01).astype(jnp.float32)

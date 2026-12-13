@@ -96,7 +96,7 @@ ecfp_op = CircularFingerprintOperator(ecfp_config, rngs=rngs)
 # Generate fingerprint for first molecule
 element = source[0]
 data = {"smiles": element.data["smiles"]}
-result, _, _ = ecfp_op.apply(data, {}, None)
+result = ecfp_op.apply(Element(data)).data
 
 fp = result["fingerprint"]
 print(f"Fingerprint shape: {fp.shape}")
@@ -125,7 +125,7 @@ for i in range(100):  # First 100 molecules
         continue
 
     data = {"smiles": element.data["smiles"]}
-    result, _, _ = ecfp_op.apply(data, {}, None)
+    result = ecfp_op.apply(Element(data)).data
 
     fingerprints.append(result["fingerprint"])
     labels.append(element.data["y"])
@@ -159,7 +159,7 @@ maccs_op = MACCSKeysOperator(maccs_config, rngs=rngs)
 # Generate MACCS keys for first molecule
 element = source[0]
 data = {"smiles": element.data["smiles"]}
-result, _, _ = maccs_op.apply(data, {}, None)
+result = maccs_op.apply(Element(data)).data
 
 maccs_fp = result["maccs_keys"]
 print(f"MACCS keys shape: {maccs_fp.shape}")
@@ -310,7 +310,7 @@ def end_to_end_loss(ecfp_op, model, smiles_list, targets):
     fingerprints = []
     for smiles in smiles_list:
         data = {"smiles": smiles}
-        result, _, _ = ecfp_op.apply(data, {}, None)
+        result = ecfp_op.apply(Element(data)).data
         fingerprints.append(result["fingerprint"])
 
     X = jnp.stack(fingerprints)

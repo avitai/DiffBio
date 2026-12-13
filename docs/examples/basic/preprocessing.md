@@ -128,7 +128,7 @@ pipeline = PreprocessingPipeline(config, rngs=rngs)
 
 # Run preprocessing
 data = {"reads": sequences, "quality": quality_scores}
-result, state, metadata = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 # Access outputs
 read_weights = result["read_weights"]
@@ -262,7 +262,7 @@ The pipeline has learnable parameters (quality threshold, similarity threshold, 
 # Define a simple loss function based on retained signal
 def preprocessing_loss(pipeline_model):
     data = {"reads": sequences, "quality": quality_scores}
-    result, _, _ = pipeline_model.apply(data, {}, None)
+    result = pipeline_model.apply(Element(data)).data
     preprocessed = result["preprocessed_reads"]
     # Loss: negative mean signal (we want to maximize retained signal)
     return -preprocessed.sum(axis=-1).mean()
@@ -293,6 +293,7 @@ Let's use gradient descent to learn an optimal quality threshold. We'll define a
 
 ```python
 import optax
+from datarax.core.element_batch import Element
 
 # Create a fresh pipeline for training - start with overly strict threshold
 train_config = PreprocessingPipelineConfig(
@@ -307,7 +308,7 @@ train_pipeline = PreprocessingPipeline(train_config, rngs=nnx.Rngs(42))
 # Loss function that captures the quality/retention tradeoff
 def optimization_loss(pipeline_model):
     data = {"reads": sequences, "quality": quality_scores}
-    result, _, _ = pipeline_model.apply(data, {}, None)
+    result = pipeline_model.apply(Element(data)).data
     preprocessed = result["preprocessed_reads"]
 
     # Per-base retention after soft filtering
@@ -419,8 +420,8 @@ learned_pipeline = PreprocessingPipeline(learned_config, rngs=nnx.Rngs(42))
 
 # Apply both pipelines
 data = {"reads": sequences, "quality": quality_scores}
-initial_result, _, _ = initial_pipeline.apply(data, {}, None)
-learned_result, _, _ = learned_pipeline.apply(data, {}, None)
+initial_result = initial_pipeline.apply(Element(data)).data
+learned_result = learned_pipeline.apply(Element(data)).data
 
 # Compare retention
 initial_retention = initial_result["preprocessed_reads"].sum(axis=-1)

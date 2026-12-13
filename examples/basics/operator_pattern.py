@@ -46,6 +46,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -111,7 +112,7 @@ print(f"Input dtype: {data['embeddings'].dtype}")
 # - `metadata`: optional metadata (use `None` for simple cases)
 
 # %%
-result, state, metadata = operator.apply(data, {}, None)
+result = operator.apply(Element(data)).data
 
 # Inspect all output keys and shapes
 print("Output keys and shapes:")
@@ -165,7 +166,7 @@ plt.show()
 # %%
 def loss_fn(input_data):
     """Compute a scalar loss from soft cluster assignments."""
-    result, _, _ = operator.apply(input_data, {}, None)
+    result = operator.apply(Element(input_data)).data
     return result["cluster_assignments"].sum()
 
 
@@ -185,8 +186,8 @@ print(f"Gradient mean magnitude: {jnp.abs(grad_embeddings).mean():.6f}")
 # The JIT-compiled version produces identical results.
 
 # %%
-jit_apply = jax.jit(lambda d: operator.apply(d, {}, None))
-result_jit, _, _ = jit_apply(data)
+jit_apply = jax.jit(lambda d: operator.apply(Element(d)))
+result_jit = jit_apply(data).data
 
 # Verify JIT output matches eager output
 assignments_match = jnp.allclose(

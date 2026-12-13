@@ -22,6 +22,7 @@ Variational autoencoder for count data normalization, inspired by scVI.
 ```python
 from flax import nnx
 from diffbio.operators.normalization import VAENormalizer, VAENormalizerConfig
+from datarax.core.element_batch import Element
 
 # Configure VAE normalizer
 config = VAENormalizerConfig(
@@ -37,7 +38,7 @@ vae_normalizer = VAENormalizer(config, rngs=rngs)
 
 # Apply to count data
 data = {"counts": raw_counts}  # (n_cells, n_genes)
-result, state, metadata = vae_normalizer.apply(data, {}, None)
+result = vae_normalizer.apply(Element(data)).data
 
 # Get normalized output
 normalized = result["normalized"]      # Normalized counts
@@ -89,6 +90,7 @@ Differentiable UMAP for dimensionality reduction with gradient flow.
 
 ```python
 from diffbio.operators.normalization import DifferentiableUMAP, UMAPConfig
+from datarax.core.element_batch import Element
 
 # Configure UMAP
 config = UMAPConfig(
@@ -104,7 +106,7 @@ umap = DifferentiableUMAP(config, rngs=rngs)
 
 # Apply dimensionality reduction
 data = {"features": high_dim_data}  # (n_samples, n_features)
-result, state, metadata = umap.apply(data, {}, None)
+result = umap.apply(Element(data)).data
 
 # Get low-dimensional embedding
 embedding = result["embedding"]  # (n_samples, n_components)
@@ -149,6 +151,7 @@ Differentiable PHATE (Potential of Heat-diffusion for Affinity-based Trajectory 
 
 ```python
 from diffbio.operators.normalization import DifferentiablePHATE, PHATEConfig
+from datarax.core.element_batch import Element
 
 config = PHATEConfig(
     n_components=2,
@@ -162,7 +165,7 @@ rngs = nnx.Rngs(42)
 phate = DifferentiablePHATE(config, rngs=rngs)
 
 data = {"features": high_dim_data}  # (n_samples, n_features)
-result, state, metadata = phate.apply(data, {}, None)
+result = phate.apply(Element(data)).data
 
 embedding = result["embedding"]                  # (n_samples, n_components)
 potential_distances = result["potential_distances"]  # (n_samples, n_samples)
@@ -204,6 +207,7 @@ Learned embeddings for biological sequences.
 
 ```python
 from diffbio.operators.normalization import SequenceEmbedding, SequenceEmbeddingConfig
+from datarax.core.element_batch import Element
 
 # Configure embedding
 config = SequenceEmbeddingConfig(
@@ -219,7 +223,7 @@ seq_embed = SequenceEmbedding(config, rngs=rngs)
 
 # Get sequence embeddings
 data = {"sequences": sequences}  # (n_seqs, seq_length, alphabet_size)
-result, state, metadata = seq_embed.apply(data, {}, None)
+result = seq_embed.apply(Element(data)).data
 
 # Get embeddings
 embeddings = result["embeddings"]  # (n_seqs, embedding_dim)
@@ -256,12 +260,13 @@ graph LR
 
 ```python
 from diffbio.losses.statistical_losses import VAELoss
+from datarax.core.element_batch import Element
 
 vae_loss = VAELoss(kl_weight=1.0)
 
 def train_vae(normalizer, counts):
     data = {"counts": counts}
-    result, _, _ = normalizer.apply(data, {}, None)
+    result = normalizer.apply(Element(data)).data
 
     # Reconstruction + KL loss
     loss = vae_loss(
@@ -278,7 +283,7 @@ def train_vae(normalizer, counts):
 ```python
 def train_umap(umap, features):
     data = {"features": features}
-    result, _, _ = umap.apply(data, {}, None)
+    result = umap.apply(Element(data)).data
 
     # UMAP cross-entropy loss
     p_ij = result["high_dim_similarities"]

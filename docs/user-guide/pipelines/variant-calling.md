@@ -30,6 +30,7 @@ graph LR
 from diffbio.pipelines import create_variant_calling_pipeline
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create pipeline
 pipeline = create_variant_calling_pipeline(
@@ -50,7 +51,7 @@ data = {
 data["reads"] = jax.nn.softmax(data["reads"], axis=-1)  # Normalize
 
 # Run pipeline
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 print(f"Pileup shape: {result['pileup'].shape}")           # (100, 4)
 print(f"Predictions shape: {result['probabilities'].shape}")  # (100, 3)
@@ -238,6 +239,7 @@ trained_pipeline = trainer.pipeline
 import jax
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Setup
 optimizer = optax.adam(learning_rate=1e-3)
@@ -246,7 +248,7 @@ opt_state = optimizer.init(nnx.state(pipeline, nnx.Param))
 @jax.jit
 def train_step(pipeline, opt_state, batch_data, targets):
     def loss_fn(pipeline):
-        result, _, _ = pipeline.apply(batch_data, {}, None)
+        result = pipeline.apply(Element(batch_data)).data
         return softmax_cross_entropy(result["logits"], targets["labels"])
 
     loss, grads = jax.value_and_grad(loss_fn)(pipeline)
@@ -272,7 +274,7 @@ pipeline.eval_mode()
 ```python
 pipeline.eval_mode()
 
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 predictions = jnp.argmax(result["probabilities"], axis=-1)
 
 # Find variant positions
@@ -283,7 +285,7 @@ print(f"Variants at positions: {variant_positions}")
 ### Batch Processing
 
 ```python
-from datarax.typing import Batch, Element
+from datarax.core.element_batch import Batch, Element
 
 # Create batch
 elements = [Element(data=d, state={}, metadata={}) for d in samples]
@@ -378,7 +380,7 @@ pipeline_replicated = jax.device_put_replicated(
 @jax.pmap
 def parallel_train_step(pipeline, batch):
     # Each device processes its shard
-    result, _, _ = pipeline.apply(batch, {}, None)
+    result = pipeline.apply(Element(batch)).data
     return result
 ```
 
@@ -393,7 +395,7 @@ def parallel_train_step(pipeline, batch):
 # Fast inference
 @jax.jit
 def fast_inference(pipeline, data):
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     return result["probabilities"]
 
 # Pre-compile
@@ -413,7 +415,7 @@ def evaluate_pipeline(pipeline, test_data, test_labels):
     all_labels = []
 
     for data, labels in zip(test_data, test_labels):
-        result, _, _ = pipeline.apply(data, {}, None)
+        result = pipeline.apply(Element(data)).data
         preds = jnp.argmax(result["probabilities"], axis=-1)
         all_preds.append(preds)
         all_labels.append(labels["labels"])

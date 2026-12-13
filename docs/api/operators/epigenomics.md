@@ -43,12 +43,13 @@ Differentiable operators for epigenomic analysis including peak calling and chro
 ```python
 from flax import nnx
 from diffbio.operators.epigenomics import DifferentiablePeakCaller, PeakCallerConfig
+from datarax.core.element_batch import Element
 
 config = PeakCallerConfig(num_filters=32, kernel_sizes=[3, 5, 7])
 peak_caller = DifferentiablePeakCaller(config, rngs=nnx.Rngs(42))
 
 data = {"signal": signal_track}  # (length,)
-result, _, _ = peak_caller.apply(data, {}, None)
+result = peak_caller.apply(Element(data)).data
 peaks = result["peak_scores"]
 ```
 
@@ -56,11 +57,12 @@ peaks = result["peak_scores"]
 
 ```python
 from diffbio.operators.epigenomics import ChromatinStateAnnotator, ChromatinStateConfig
+from datarax.core.element_batch import Element
 
 config = ChromatinStateConfig(num_states=15, num_marks=6)
 annotator = ChromatinStateAnnotator(config, rngs=nnx.Rngs(42))
 
 data = {"histone_marks": marks}  # (length, num_marks)
-result, _, _ = annotator.apply(data, {}, None)
+result = annotator.apply(Element(data)).data
 states = result["state_probabilities"]
 ```

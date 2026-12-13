@@ -74,7 +74,7 @@ rngs = nnx.Rngs(42)
 fp_op = CircularFingerprintOperator(config, rngs=rngs)
 
 # Generate fingerprint
-result, _, _ = fp_op.apply(graph, {}, None)
+result = fp_op.apply(Element(graph)).data
 fingerprint = result["fingerprint"]
 
 print(f"Fingerprint shape: {fingerprint.shape}")
@@ -120,7 +120,7 @@ neural_fp = DifferentiableMolecularFingerprint(config, rngs=rngs)
 # Generate fingerprint for benzene
 smiles = "c1ccccc1"
 graph = smiles_to_graph(smiles)
-result, _, _ = neural_fp.apply(graph, {}, None)
+result = neural_fp.apply(Element(graph)).data
 fingerprint = result["fingerprint"]
 
 print(f"Molecule: Benzene (c1ccccc1)")
@@ -146,6 +146,7 @@ Confirm that gradients flow through the fingerprint computation:
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 config = CircularFingerprintConfig(
     radius=2,
@@ -159,7 +160,7 @@ smiles = "CCO"  # Ethanol
 graph = smiles_to_graph(smiles)
 
 def loss_fn(op, data):
-    result, _, _ = op.apply(data, {}, None)
+    result = op.apply(Element(data)).data
     return result["fingerprint"].sum()
 
 # Compute gradients

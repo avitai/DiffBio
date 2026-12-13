@@ -62,6 +62,7 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -301,7 +302,7 @@ cluster_config = SoftClusteringConfig(
     temperature=0.1,
 )
 latent_clusterer = SoftKMeansClustering(cluster_config, rngs=nnx.Rngs(0))
-cluster_result, _, _ = latent_clusterer.apply({"embeddings": latent_means}, {}, None)
+cluster_result = latent_clusterer.apply(Element({"embeddings": latent_means})).data
 cluster_labels = cluster_result["cluster_labels"]
 
 # Biological conservation: cell types should separate in latent space
@@ -338,7 +339,7 @@ cell_data = {
     "counts": counts[0],
     "library_size": library_size[0],
 }
-apply_result, _, _ = model.apply(cell_data, {}, None)
+apply_result = model.apply(Element(cell_data)).data
 
 print("=== apply() Output Keys ===")
 for key_name, value in sorted(apply_result.items()):
@@ -436,7 +437,7 @@ multi_data = {
     "rna_counts": rna_counts,
     "atac_counts": atac_counts,
 }
-multi_result, _, _ = multi_vae.apply(multi_data, {}, None)
+multi_result = multi_vae.apply(Element(multi_data)).data
 
 print("=== MultiOmicsVAE Output ===")
 for key_name, value in sorted(multi_result.items()):
@@ -459,7 +460,7 @@ def multi_train_step(
     """Training step for MultiOmicsVAE."""
 
     def loss_fn(model_inner: DifferentiableMultiOmicsVAE) -> jax.Array:
-        result, _, _ = model_inner.apply(input_data, {}, None)
+        result = model_inner.apply(Element(input_data)).data
         return result["elbo_loss"]
 
     loss, grads = nnx.value_and_grad(loss_fn, argnums=nnx.DiffState(0, nnx.Param))(m)
@@ -508,7 +509,7 @@ for ldim in latent_dims:
     exp_latent, _ = compute_latent_and_reconstruction(exp_model, counts, library_size)
     exp_cluster_config = SoftClusteringConfig(n_clusters=N_TYPES, n_features=ldim, temperature=0.1)
     exp_clusterer = SoftKMeansClustering(exp_cluster_config, rngs=nnx.Rngs(0))
-    exp_result, _, _ = exp_clusterer.apply({"embeddings": exp_latent}, {}, None)
+    exp_result = exp_clusterer.apply(Element({"embeddings": exp_latent})).data
     exp_ari = adjusted_rand_index(cell_type_labels, exp_result["cluster_labels"])
     exp_sil = silhouette_score(exp_latent, cell_type_labels)
     ari_by_ldim.append(float(exp_ari))

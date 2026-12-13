@@ -26,6 +26,7 @@ Differentiable operators for read mapping using neural networks.
 ```python
 from flax import nnx
 from diffbio.operators.mapping import NeuralReadMapper, NeuralReadMapperConfig
+from datarax.core.element_batch import Element
 
 config = NeuralReadMapperConfig(
     read_length=150,
@@ -40,7 +41,7 @@ data = {
     "reads": read_sequences,       # (n_reads, read_length, alphabet_size)
     "reference": reference_seq,    # (ref_length, alphabet_size)
 }
-result, _, _ = mapper.apply(data, {}, None)
+result = mapper.apply(Element(data)).data
 positions = result["positions"]
 mapping_scores = result["scores"]
 ```
@@ -52,7 +53,7 @@ mapping_scores = result["scores"]
 reads = jnp.stack([read1, read2, read3])  # (3, read_length, 4)
 
 data = {"reads": reads, "reference": reference}
-result, _, _ = mapper.apply(data, {}, None)
+result = mapper.apply(Element(data)).data
 
 # Get mapping positions for all reads
 all_positions = result["positions"]  # (3,)

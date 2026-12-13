@@ -17,12 +17,13 @@ uv run python examples/basics/operator_pattern.py
 
 ```python
 from diffbio.operators.singlecell import SoftClusteringConfig, SoftKMeansClustering
+from datarax.core.element_batch import Element
 
 config = SoftClusteringConfig(n_clusters=5, n_features=20, temperature=1.0)
 operator = SoftKMeansClustering(config, rngs=nnx.Rngs(42))
 
 data = {"embeddings": jax.random.normal(jax.random.key(0), (100, 20))}
-result, state, metadata = operator.apply(data, {}, None)
+result = operator.apply(Element(data)).data
 ```
 
 ## Results

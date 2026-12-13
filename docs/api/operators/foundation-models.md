@@ -70,6 +70,7 @@ single-cell foundation-model workflows.
 from diffbio.operators.foundation_models import create_dna_encoder
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create encoder
 encoder = create_dna_encoder(hidden_dim=256, num_layers=4, rngs=nnx.Rngs(0))
@@ -81,7 +82,7 @@ sequence = jax.nn.one_hot(
 )
 
 # Apply
-result, _, _ = encoder.apply({"sequence": sequence}, {}, None)
+result = encoder.apply(Element({"sequence": sequence})).data
 embedding = result["embeddings"]  # (256,)
 ```
 
@@ -112,6 +113,7 @@ encoder = TransformerSequenceEncoder(config, rngs=nnx.Rngs(42))
 
 ```python
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Batch of sequences
 batch_size = 8
@@ -121,7 +123,7 @@ sequences = jax.nn.one_hot(
     num_classes=4,
 )
 
-result, _, _ = encoder.apply({"sequence": sequences}, {}, None)
+result = encoder.apply(Element({"sequence": sequences})).data
 embeddings = result["embeddings"]  # (8, 256)
 ```
 
@@ -130,11 +132,12 @@ embeddings = result["embeddings"]  # (8, 256)
 ```python
 import jax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 encoder = create_dna_encoder(rngs=nnx.Rngs(0))
 
 def loss_fn(model, sequence):
-    result, _, _ = model.apply({"sequence": sequence}, {}, None)
+    result = model.apply(Element({"sequence": sequence})).data
     return result["embeddings"].sum()
 
 # Compute gradients w.r.t. model parameters

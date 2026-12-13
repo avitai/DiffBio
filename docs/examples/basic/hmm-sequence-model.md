@@ -71,7 +71,7 @@ Sequence length: 16
 ```python
 # Apply HMM
 data = {"observations": observations}
-result, _, _ = hmm.apply(data, {}, None)
+result = hmm.apply(Element(data)).data
 
 log_likelihood = result["log_likelihood"]
 posteriors = result["state_posteriors"]
@@ -165,7 +165,7 @@ The HMM is fully differentiable, enabling gradient-based training:
 ```python
 def loss_fn(hmm, data):
     """Negative log-likelihood loss."""
-    result, _, _ = hmm.apply(data, {}, None)
+    result = hmm.apply(Element(data)).data
     return -result["log_likelihood"]
 
 # Compute gradients
@@ -185,6 +185,7 @@ Train on labeled sequences (e.g., annotated genes):
 
 ```python
 import optax
+from datarax.core.element_batch import Element
 
 # Create optimizer
 optimizer = optax.adam(learning_rate=0.01)
@@ -193,7 +194,7 @@ opt_state = optimizer.init(nnx.state(hmm))
 # Training step
 def train_step(hmm, data, opt_state):
     def loss_fn(model):
-        result, _, _ = model.apply(data, {}, None)
+        result = model.apply(Element(data)).data
         return -result["log_likelihood"]
 
     loss, grads = nnx.value_and_grad(loss_fn)(hmm)

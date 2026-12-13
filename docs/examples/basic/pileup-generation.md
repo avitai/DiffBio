@@ -114,7 +114,7 @@ data = {
     "quality": quality,
 }
 
-result, state, metadata = pileup_op.apply(data, {}, None)
+result = pileup_op.apply(Element(data)).data
 pileup = result["pileup"]
 
 print(f"Pileup shape: {pileup.shape}")
@@ -225,7 +225,7 @@ config_weighted = PileupConfig(
     use_quality_weights=True,
 )
 pileup_weighted = DifferentiablePileup(config_weighted)
-result_w, _, _ = pileup_weighted.apply(data, {}, None)
+result_w = pileup_weighted.apply(Element(data)).data
 
 # Without quality weighting
 config_unweighted = PileupConfig(
@@ -233,7 +233,7 @@ config_unweighted = PileupConfig(
     use_quality_weights=False,
 )
 pileup_unweighted = DifferentiablePileup(config_unweighted)
-result_uw, _, _ = pileup_unweighted.apply(data, {}, None)
+result_uw = pileup_unweighted.apply(Element(data)).data
 
 # Compare
 diff = jnp.abs(result_w["pileup"] - result_uw["pileup"])
@@ -283,7 +283,7 @@ The pileup is fully differentiable:
 def pileup_loss(reads, positions, quality, target_pileup):
     """Loss function comparing pileup to target."""
     data = {"reads": reads, "positions": positions, "quality": quality}
-    result, _, _ = pileup_op.apply(data, {}, None)
+    result = pileup_op.apply(Element(data)).data
     return jnp.mean((result["pileup"] - target_pileup) ** 2)
 
 # Compute gradients w.r.t. reads
@@ -309,6 +309,7 @@ Gradient norm: 0.0032
 
 ```python
 from diffbio.operators import DifferentiableQualityFilter, QualityFilterConfig
+from datarax.core.element_batch import Element
 
 # Step 1: Quality filter reads
 filter_config = QualityFilterConfig(initial_threshold=20.0)
@@ -321,7 +322,7 @@ for i in range(num_reads):
         "sequence": reads[i],
         "quality_scores": quality[i],
     }
-    result, _, _ = quality_filter.apply(read_data, {}, None)
+    result = quality_filter.apply(Element(read_data)).data
     filtered_reads.append(result["sequence"])
 
 filtered_reads = jnp.stack(filtered_reads)
@@ -332,7 +333,7 @@ filtered_data = {
     "positions": positions,
     "quality": quality,
 }
-result, _, _ = pileup_op.apply(filtered_data, {}, None)
+result = pileup_op.apply(Element(filtered_data)).data
 filtered_pileup = result["pileup"]
 
 # Compare filtered vs unfiltered pileup

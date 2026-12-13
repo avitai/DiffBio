@@ -48,6 +48,7 @@ Differentiable operators for protein structure analysis.
 from diffbio.operators.protein import create_secondary_structure_predictor
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create predictor
 predictor = create_secondary_structure_predictor()
@@ -56,7 +57,7 @@ predictor = create_secondary_structure_predictor()
 coords = jax.random.uniform(jax.random.PRNGKey(0), (1, 50, 4, 3)) * 10
 
 # Apply
-result, _, _ = predictor.apply({"coordinates": coords}, {}, None)
+result = predictor.apply(Element({"coordinates": coords})).data
 ss_probs = result["ss_onehot"]  # (1, 50, 3)
 ```
 
@@ -83,9 +84,10 @@ predictor = DifferentiableSecondaryStructure(config, rngs=nnx.Rngs(42))
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def loss_fn(coords):
-    result, _, _ = predictor.apply({"coordinates": coords}, {}, None)
+    result = predictor.apply(Element({"coordinates": coords})).data
     # Maximize helix content
     helix_prob = result["ss_onehot"][:, :, 1]  # Index 1 = helix
     return -helix_prob.mean()

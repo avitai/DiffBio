@@ -21,6 +21,7 @@ Differentiable adapter trimming using soft sequence alignment.
 ```python
 from flax import nnx
 from diffbio.operators.preprocessing import SoftAdapterRemoval, AdapterRemovalConfig
+from datarax.core.element_batch import Element
 
 # Configure adapter removal
 config = AdapterRemovalConfig(
@@ -39,7 +40,7 @@ data = {
     "sequence": read_sequence,    # (read_length, alphabet_size)
     "quality_scores": quality,    # (read_length,)
 }
-result, state, metadata = adapter_removal.apply(data, {}, None)
+result = adapter_removal.apply(Element(data)).data
 
 # Get trimmed sequence
 trimmed_seq = result["sequence"]
@@ -81,6 +82,7 @@ from diffbio.operators.preprocessing import (
     DifferentiableDuplicateWeighting,
     DuplicateWeightingConfig,
 )
+from datarax.core.element_batch import Element
 
 # Configure duplicate weighting
 config = DuplicateWeightingConfig(
@@ -98,7 +100,7 @@ data = {
     "sequences": read_batch,     # (n_reads, read_length, alphabet_size)
     "quality_scores": quality,   # (n_reads, read_length)
 }
-result, state, metadata = dup_weighting.apply(data, {}, None)
+result = dup_weighting.apply(Element(data)).data
 
 # Get duplicate weights
 weights = result["weights"]              # (n_reads,) weights in [0, 1]
@@ -129,6 +131,7 @@ Neural network-based sequencing error correction with soft base substitution.
 
 ```python
 from diffbio.operators.preprocessing import SoftErrorCorrection, ErrorCorrectionConfig
+from datarax.core.element_batch import Element
 
 # Configure error correction
 config = ErrorCorrectionConfig(
@@ -147,7 +150,7 @@ data = {
     "sequence": read_sequence,    # (read_length, alphabet_size)
     "quality_scores": quality,    # (read_length,)
 }
-result, state, metadata = error_correction.apply(data, {}, None)
+result = error_correction.apply(Element(data)).data
 
 # Get corrected sequence
 corrected = result["sequence"]
@@ -181,6 +184,7 @@ All preprocessing operators can be combined into a pipeline:
 
 ```python
 from diffbio.pipelines import PreprocessingPipeline, PreprocessingPipelineConfig
+from datarax.core.element_batch import Element
 
 # Configure full pipeline
 config = PreprocessingPipelineConfig(
@@ -199,7 +203,7 @@ data = {
     "reads": reads,      # (n_reads, read_length, alphabet_size)
     "quality": quality,  # (n_reads, read_length)
 }
-result, state, metadata = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 preprocessed = result["preprocessed_reads"]
 read_weights = result["read_weights"]
@@ -209,11 +213,12 @@ read_weights = result["read_weights"]
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def preprocessing_loss(pipeline, reads, quality, corrected_target):
     """Train preprocessing to match corrected reads."""
     data = {"reads": reads, "quality": quality}
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
 
     # Reconstruction loss
     loss = jnp.mean((result["preprocessed_reads"] - corrected_target) ** 2)

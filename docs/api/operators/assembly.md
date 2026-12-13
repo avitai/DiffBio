@@ -53,6 +53,7 @@ Differentiable operators for genome assembly using graph neural networks and VAE
 ```python
 from flax import nnx
 from diffbio.operators.assembly import GNNAssemblyNavigator, GNNAssemblyNavigatorConfig
+from datarax.core.element_batch import Element
 
 config = GNNAssemblyNavigatorConfig(
     node_features=64,
@@ -67,7 +68,7 @@ data = {
     "edge_index": edges,           # (2, n_edges)
     "edge_features": edge_feats,   # (n_edges, edge_dim)
 }
-result, _, _ = navigator.apply(data, {}, None)
+result = navigator.apply(Element(data)).data
 next_node_probs = result["next_node_probs"]
 ```
 
@@ -100,6 +101,7 @@ from diffbio.operators.assembly import (
     MetagenomicBinnerConfig,
     create_metagenomic_binner,
 )
+from datarax.core.element_batch import Element
 
 # Using config
 config = MetagenomicBinnerConfig(
@@ -122,7 +124,7 @@ data = {
     "tnf": tnf_features,      # (n_contigs, 136)
     "abundance": abundances,   # (n_contigs, n_samples)
 }
-result, _, _ = binner.apply(data, {}, None)
+result = binner.apply(Element(data)).data
 
 # Get cluster assignments
 bins = result["cluster_assignments"].argmax(axis=-1)

@@ -79,7 +79,7 @@ end-to-end differentiable. At minimum, show:
 ```python
 # Verify gradient flow
 def loss_fn(data):
-    result, _, _ = operator.apply(data, {}, None, None)
+    result = operator.apply(Element(data), None).data
     return result["output_key"].sum()
 
 grad = jax.grad(loss_fn)(data)
@@ -95,7 +95,7 @@ Every operator example should show JIT compilation works:
 # JIT-compiled forward pass
 @jax.jit
 def jit_apply(data):
-    result, _, _ = operator.apply(data, {}, None, None)
+    result = operator.apply(Element(data), None).data
     return result
 
 result = jit_apply(data)
@@ -297,7 +297,7 @@ operator = DifferentiablePseudotime(config, rngs=nnx.Rngs(42))
 All operator examples must use the standard `apply()` signature:
 
 ```python
-result, state, metadata = operator.apply(data, {}, None, None)
+result = operator.apply(Element(data), None).data
 ```
 
 Where:
@@ -360,6 +360,7 @@ import matplotlib.pyplot as plt
 from flax import nnx
 
 from diffbio.operators.domain.module import OperatorClass, OperatorConfig
+from datarax.core.element_batch import Element
 
 # %% [markdown]
 # ## Configuration
@@ -383,7 +384,7 @@ print(f"Input shape: {data['counts'].shape}")
 # ## Run the Operator
 
 # %%
-result, state, metadata = operator.apply(data, {}, None, None)
+result = operator.apply(Element(data), None).data
 for key_name, value in result.items():
     if hasattr(value, 'shape'):
         print(f"  {key_name}: {value.shape}")
@@ -408,7 +409,7 @@ plt.show()
 
 # %%
 def loss_fn(input_data):
-    result, _, _ = operator.apply(input_data, {}, None, None)
+    result = operator.apply(Element(input_data), None).data
     return result["output_key"].sum()
 
 grad = jax.grad(loss_fn)(data)
@@ -420,7 +421,7 @@ print(f"Gradient is finite: {bool(jnp.all(jnp.isfinite(grad['counts'])))}")
 # ## JIT Compilation
 
 # %%
-jit_apply = jax.jit(lambda d: operator.apply(d, {}, None, None))
+jit_apply = jax.jit(lambda d: operator.apply(Element(d), None))
 result_jit, _, _ = jit_apply(data)
 print(f"JIT output matches: {bool(jnp.allclose(result['output_key'], result_jit['output_key']))}")
 
@@ -434,7 +435,7 @@ metric_values = []
 for val in param_values:
     cfg = OperatorConfig(param1=val)
     op = OperatorClass(cfg, rngs=nnx.Rngs(42))
-    res, _, _ = op.apply(data, {}, None, None)
+    res = op.apply(Element(data), None).data
     metric_values.append(float(res["output_key"].mean()))
 
 fig, ax = plt.subplots(figsize=(6, 4))
@@ -456,15 +457,15 @@ Shows how multiple operators chain:
 
 ```python
 # Step 1: Normalize
-norm_result, _, _ = normalizer.apply(data, {}, None, None)
+norm_result = normalizer.apply(Element(data), None).data
 
 # Step 2: Impute (uses normalized output)
 impute_data = {"counts": norm_result["normalized"]}
-impute_result, _, _ = imputer.apply(impute_data, {}, None, None)
+impute_result = imputer.apply(Element(impute_data), None).data
 
 # Step 3: Trajectory (uses imputed output)
 traj_data = {"embeddings": impute_result["imputed_counts"]}
-traj_result, _, _ = pseudotime.apply(traj_data, {}, None, None)
+traj_result = pseudotime.apply(Element(traj_data), None).data
 ```
 
 ### The Ecosystem Integration Example

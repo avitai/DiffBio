@@ -129,7 +129,7 @@ data = {
 }
 
 # Apply pipeline
-result_data, state, metadata = pipeline.apply(data, {}, None)
+result_data = pipeline.apply(Element(data)).data
 
 # Access outputs
 pileup = result_data["pileup"]          # (reference_length, 4)
@@ -140,7 +140,7 @@ probabilities = result_data["probabilities"]  # (reference_length, num_classes)
 ### Batch Processing
 
 ```python
-from datarax.typing import Batch, Element
+from datarax.core.element_batch import Batch, Element
 
 # Create batch
 elements = [
@@ -202,6 +202,9 @@ Create custom pipelines by composing operators:
 ```python
 from datarax.core.operator import OperatorModule
 from flax import nnx
+import jax
+from typing import Any
+from datarax.core.element_batch import Element
 
 class CustomPipeline(OperatorModule):
     def __init__(self, config, rngs):
@@ -212,13 +215,16 @@ class CustomPipeline(OperatorModule):
         self.op2 = Operator2(config.op2_config, rngs=rngs)
         self.op3 = Operator3(config.op3_config, rngs=rngs)
 
-    def apply(self, data, state, metadata, key=None, stats=None):
+    def apply(
+        self,
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         # Chain operators
-        data, state, metadata = self.op1.apply(data, state, metadata)
-        data, state, metadata = self.op2.apply(data, state, metadata)
-        data, state, metadata = self.op3.apply(data, state, metadata)
-
-        return data, state, metadata
+        elem = self.op1.apply(element)
+        elem = self.op2.apply(elem)
+        return self.op3.apply(elem)
 ```
 
 ## Best Practices
@@ -253,7 +259,7 @@ for batch in test_data:
 ```python
 @jax.jit
 def predict(pipeline, data):
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     return result["probabilities"]
 
 # First call compiles, subsequent calls are fast

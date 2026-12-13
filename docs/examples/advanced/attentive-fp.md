@@ -135,7 +135,7 @@ Aspirin molecular graph:
 
 ```python
 # Generate fingerprint
-result, _, _ = afp.apply(graph, {}, None)
+result = afp.apply(Element(graph)).data
 
 fingerprint = result["fingerprint"]
 attention_weights = result["attention_weights"]
@@ -255,11 +255,11 @@ for name, smiles in molecules.items():
     graph = smiles_to_graph(smiles)
 
     # AttentiveFP
-    afp_result, _, _ = afp.apply(graph, {}, None)
+    afp_result = afp.apply(Element(graph)).data
     fingerprints["attentive"].append(afp_result["fingerprint"])
 
     # ECFP
-    ecfp_result, _, _ = ecfp_op.apply({"smiles": smiles}, {}, None)
+    ecfp_result = ecfp_op.apply(Element({"smiles": smiles})).data
     fingerprints["ecfp"].append(ecfp_result["fingerprint"])
 
 # Compare fingerprint statistics
@@ -337,7 +337,7 @@ class AFPClassifier(nnx.Module):
         self.classifier = nnx.Linear(128, 1, rngs=rngs)
 
     def __call__(self, graph: dict) -> jnp.ndarray:
-        result, _, _ = self.afp.apply(graph, {}, None)
+        result = self.afp.apply(Element(graph)).data
         logits = self.classifier(result["fingerprint"])
         return nnx.sigmoid(logits.squeeze())
 
@@ -523,7 +523,7 @@ AttentiveFP's key advantage is interpretability through attention weights:
 # Analyze attention for a specific molecule
 smiles = "c1ccccc1O"  # Phenol
 graph = smiles_to_graph(smiles)
-result, _, _ = afp.apply(graph, {}, None)
+result = afp.apply(Element(graph)).data
 
 print(f"Attention analysis for Phenol (c1ccccc1O):")
 print(f"  Number of atoms: {graph['node_features'].shape[0]}")

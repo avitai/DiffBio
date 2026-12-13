@@ -166,7 +166,7 @@ Aspirin molecular graph:
 
 ```python
 # Run prediction
-result, _, _ = predictor.apply(graph, {}, None)
+result = predictor.apply(Element(graph)).data
 
 predictions = result["predictions"]
 print(f"Predictions shape: {predictions.shape}")
@@ -213,7 +213,7 @@ all_predictions = {}
 
 for drug_name, smiles in drugs.items():
     graph = smiles_to_graph(smiles)
-    result, _, _ = predictor.apply(graph, {}, None)
+    result = predictor.apply(Element(graph)).data
     all_predictions[drug_name] = result["predictions"]
 
 # Create comparison table
@@ -290,7 +290,7 @@ bbb_idx = ADMET_TASK_NAMES.index("BBB_Martins")
 def compute_loss(predictor, smiles, label):
     """Compute binary cross-entropy loss for BBB prediction."""
     graph = smiles_to_graph(smiles)
-    result, _, _ = predictor.apply(graph, {}, None)
+    result = predictor.apply(Element(graph)).data
     pred = result["predictions"][bbb_idx]
 
     # Binary cross-entropy
@@ -352,7 +352,7 @@ test_labels = jnp.array([1.0, 1.0, 0.0, 1.0, 0.0])  # Example labels
 predictions = []
 for smiles in test_smiles:
     graph = smiles_to_graph(smiles)
-    result, _, _ = predictor.apply(graph, {}, None)
+    result = predictor.apply(Element(graph)).data
     pred = float(result["predictions"][bbb_idx])
     predictions.append(pred)
 
@@ -456,7 +456,7 @@ The ADMETPredictor learns shared molecular representations that benefit all task
 ```python
 # Extract graph representation
 graph = smiles_to_graph(drugs["aspirin"])
-result, _, _ = predictor.apply(graph, {}, None)
+result = predictor.apply(Element(graph)).data
 
 graph_repr = result["graph_representation"]
 print(f"Graph representation shape: {graph_repr.shape}")

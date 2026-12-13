@@ -57,11 +57,12 @@ cancelling difference, so training never differentiates through the saddle-point
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def de_model_loss(model, counts, design):
     """Train differential expression model."""
     data = {"counts": counts, "design": design}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     dispersion = jnp.exp(model.nb_glm.log_dispersion[...])
     return nb_loss(
@@ -129,7 +130,7 @@ $$D_{KL} = -\frac{1}{2}\sum_j (1 + \log\sigma_j^2 - \mu_j^2 - \sigma_j^2)$$
 ```python
 def vae_training_loss(vae, data):
     """Train VAE normalizer."""
-    result, _, _ = vae.apply({"counts": data}, {}, None)
+    result = vae.apply(Element({"counts": data})).data
 
     return vae_loss(
         data,
@@ -209,7 +210,7 @@ For scRNA-seq VAE (scVI-style):
 ```python
 def scvi_loss(vae, counts):
     """scVI-style loss with NB reconstruction."""
-    result, _, _ = vae.apply({"counts": counts}, {}, None)
+    result = vae.apply(Element({"counts": counts})).data
 
     # NB reconstruction loss (signature: counts, mu, theta)
     recon_loss = nb_loss(

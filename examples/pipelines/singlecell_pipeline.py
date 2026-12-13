@@ -72,6 +72,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -174,7 +175,7 @@ print("Pseudotime: n_neighbors=5, n_components=3, root=cell 0")
 
 # %%
 rp = jax.random.key(42)
-sim_result, sim_state, sim_meta = simulator.apply({}, {}, None, key=rp)
+sim_result = simulator.apply(Element({}), key=rp).data
 
 print("=== Step 1: Simulation ===")
 print(f"  Output keys: {sorted(sim_result.keys())}")
@@ -198,7 +199,7 @@ ambient_data = {
     "counts": counts,
     "ambient_profile": ambient_profile,
 }
-ambient_result, _, _ = ambient_remover.apply(ambient_data, {}, None)
+ambient_result = ambient_remover.apply(Element(ambient_data)).data
 
 print("=== Step 2: Ambient Removal ===")
 print(f"  Output keys: {sorted(ambient_result.keys())}")
@@ -219,7 +220,7 @@ print(f"  Decontaminated mean: {ambient_result['decontaminated_counts'].mean():.
 
 # %%
 impute_data = {"counts": counts}
-impute_result, _, _ = imputer.apply(impute_data, {}, None)
+impute_result = imputer.apply(Element(impute_data)).data
 
 print("=== Step 3: Diffusion Imputation ===")
 print(f"  Output keys: {sorted(impute_result.keys())}")
@@ -238,7 +239,7 @@ print(f"  Imputed variance: {float(impute_result['imputed_counts'].var()):.2f}")
 
 # %%
 cluster_data = {"embeddings": impute_result["imputed_counts"]}
-cluster_result, _, _ = clusterer.apply(cluster_data, {}, None)
+cluster_result = clusterer.apply(Element(cluster_data)).data
 
 print("=== Step 4: Clustering ===")
 print(f"  Output keys: {sorted(cluster_result.keys())}")
@@ -261,7 +262,7 @@ for k in range(N_CLUSTERS):
 
 # %%
 pseudo_data = {"embeddings": impute_result["imputed_counts"]}
-pseudo_result, _, _ = pseudotime_op.apply(pseudo_data, {}, None)
+pseudo_result = pseudotime_op.apply(Element(pseudo_data)).data
 
 print("=== Step 5: Pseudotime ===")
 print(f"  Output keys: {sorted(pseudo_result.keys())}")
@@ -319,9 +320,9 @@ def deterministic_pipeline(
     input_counts: jax.Array,
 ) -> dict[str, jax.Array]:
     """Chain imputation -> clustering -> pseudotime on input counts."""
-    imp_out, _, _ = imputer.apply({"counts": input_counts}, {}, None)
-    clust_out, _, _ = clusterer.apply({"embeddings": imp_out["imputed_counts"]}, {}, None)
-    pt_out, _, _ = pseudotime_op.apply({"embeddings": imp_out["imputed_counts"]}, {}, None)
+    imp_out = imputer.apply(Element({"counts": input_counts})).data
+    clust_out = clusterer.apply(Element({"embeddings": imp_out["imputed_counts"]})).data
+    pt_out = pseudotime_op.apply(Element({"embeddings": imp_out["imputed_counts"]})).data
     return {
         "imputed_counts": imp_out["imputed_counts"],
         "cluster_assignments": clust_out["cluster_assignments"],
@@ -348,9 +349,9 @@ for key_name, value in sorted(pipeline_result.items()):
 # Gradient through deterministic chain: imputer -> clusterer -> pseudotime
 def deterministic_loss_fn(input_counts: jax.Array) -> jax.Array:
     """Scalar loss flowing through impute -> cluster -> pseudotime."""
-    imp_out, _, _ = imputer.apply({"counts": input_counts}, {}, None)
-    clust_out, _, _ = clusterer.apply({"embeddings": imp_out["imputed_counts"]}, {}, None)
-    pt_out, _, _ = pseudotime_op.apply({"embeddings": imp_out["imputed_counts"]}, {}, None)
+    imp_out = imputer.apply(Element({"counts": input_counts})).data
+    clust_out = clusterer.apply(Element({"embeddings": imp_out["imputed_counts"]})).data
+    pt_out = pseudotime_op.apply(Element({"embeddings": imp_out["imputed_counts"]})).data
     return clust_out["cluster_assignments"].sum() + pt_out["pseudotime"].sum()
 
 
@@ -367,7 +368,7 @@ print(f"  Gradient abs mean:    {float(jnp.abs(grad).mean()):.6f}")
 # Verify the clusterer's learnable centroids receive gradients
 def centroid_loss_fn(cluster_model: SoftKMeansClustering) -> jax.Array:
     """Loss on cluster assignments for centroid gradient check."""
-    result, _, _ = cluster_model.apply({"embeddings": impute_result["imputed_counts"]}, {}, None)
+    result = cluster_model.apply(Element({"embeddings": impute_result["imputed_counts"]})).data
     return result["cluster_assignments"].sum()
 
 
@@ -408,7 +409,7 @@ print("=== Experiment: Diffusion Time ===")
 for t_val in [1, 2, 4]:
     exp_config = DiffusionImputerConfig(n_neighbors=5, diffusion_t=t_val)
     exp_imputer = DifferentiableDiffusionImputer(exp_config, rngs=nnx.Rngs(4))
-    exp_result, _, _ = exp_imputer.apply({"counts": counts}, {}, None)
+    exp_result = exp_imputer.apply(Element({"counts": counts})).data
     variance = float(exp_result["imputed_counts"].var())
     print(f"  t={t_val}: imputed variance={variance:.4f}")
 
@@ -419,7 +420,7 @@ for temp in [0.1, 1.0, 10.0]:
     exp_config = SoftClusteringConfig(n_clusters=N_CLUSTERS, n_features=N_GENES, temperature=temp)
     exp_clusterer = SoftKMeansClustering(exp_config, rngs=nnx.Rngs(5))
     exp_data = {"embeddings": impute_result["imputed_counts"]}
-    exp_result, _, _ = exp_clusterer.apply(exp_data, {}, None)
+    exp_result = exp_clusterer.apply(Element(exp_data)).data
     assignments = exp_result["cluster_assignments"]
     mean_entropy = float(-jnp.sum(assignments * jnp.log(assignments + 1e-8), axis=-1).mean())
     print(f"  T={temp}: mean assignment entropy={mean_entropy:.4f}")

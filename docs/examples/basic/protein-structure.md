@@ -79,7 +79,7 @@ ss_predictor = DifferentiableSecondaryStructure(config, rngs=rngs)
 ```python
 # Predict secondary structure
 data = {"coordinates": coords}
-result, _, _ = ss_predictor.apply(data, {}, None)
+result = ss_predictor.apply(Element(data)).data
 
 ss_probs = result["ss_onehot"]    # Soft probabilities
 ss_indices = result["ss_indices"] # Hard assignments
@@ -175,7 +175,7 @@ The operator enables gradient-based structure analysis:
 ```python
 def structure_loss(predictor, data):
     """Loss to maximize helix content."""
-    result, _, _ = predictor.apply(data, {}, None)
+    result = predictor.apply(Element(data)).data
     helix_prob = result["ss_onehot"][:, :, 1]  # Helix probability
     return -jnp.mean(helix_prob)  # Maximize helix
 

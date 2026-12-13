@@ -17,12 +17,13 @@ uv run python examples/singlecell/trajectory.py
 
 ```python
 from diffbio.operators.singlecell import DifferentiablePseudotime, PseudotimeConfig
+from datarax.core.element_batch import Element
 
 pt_config = PseudotimeConfig(n_neighbors=10, n_diffusion_components=5, root_cell_index=0)
 pseudotime_op = DifferentiablePseudotime(pt_config, rngs=nnx.Rngs(0))
 
 data = {"embeddings": embeddings}
-pt_result, _, _ = pseudotime_op.apply(data, {}, None)
+pt_result = pseudotime_op.apply(Element(data)).data
 pseudotime = pt_result["pseudotime"]
 ```
 

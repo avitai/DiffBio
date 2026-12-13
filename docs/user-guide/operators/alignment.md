@@ -20,6 +20,7 @@ Differentiable progressive multiple sequence alignment using neural sequence enc
 ```python
 from flax import nnx
 from diffbio.operators.alignment import SoftProgressiveMSA, SoftProgressiveMSAConfig
+from datarax.core.element_batch import Element
 
 # Configure MSA operator
 config = SoftProgressiveMSAConfig(
@@ -41,7 +42,7 @@ sequences = jnp.stack([seq1, seq2, seq3])
 
 # Perform MSA
 data = {"sequences": sequences}
-result, state, metadata = msa.apply(data, {}, None)
+result = msa.apply(Element(data)).data
 
 # Access results
 aligned = result["aligned_sequences"]      # Aligned sequences
@@ -76,6 +77,7 @@ Profile Hidden Markov Model for detecting sequence homology to a family profile.
 
 ```python
 from diffbio.operators.alignment import ProfileHMMSearch, ProfileHMMConfig
+from datarax.core.element_batch import Element
 
 # Configure Profile HMM
 config = ProfileHMMConfig(
@@ -91,7 +93,7 @@ profile_hmm = ProfileHMMSearch(config, rngs=rngs)
 
 # Score sequence against profile
 data = {"sequence": sequence}  # (seq_len, alphabet_size)
-result, state, metadata = profile_hmm.apply(data, {}, None)
+result = profile_hmm.apply(Element(data)).data
 
 # Get homology score
 score = result["log_likelihood"]

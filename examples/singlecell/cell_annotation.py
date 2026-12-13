@@ -43,6 +43,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -125,7 +126,7 @@ print(f"Celltypist annotator created: {type(annotator_ct).__name__}")
 # %%
 # Run celltypist annotation
 data_ct = {"counts": counts}
-result_ct, state_ct, meta_ct = annotator_ct.apply(data_ct, {}, None)
+result_ct = annotator_ct.apply(Element(data_ct)).data
 
 probs_ct = result_ct["cell_type_probabilities"]
 labels_ct = result_ct["cell_type_labels"]
@@ -170,7 +171,7 @@ annotator_ca = DifferentiableCellAnnotator(config_ca, rngs=nnx.Rngs(1))
 
 # Run cellassign annotation
 data_ca = {"counts": counts, "marker_matrix": marker_matrix}
-result_ca, state_ca, meta_ca = annotator_ca.apply(data_ca, {}, None)
+result_ca = annotator_ca.apply(Element(data_ca)).data
 
 probs_ca = result_ca["cell_type_probabilities"]
 labels_ca = result_ca["cell_type_labels"]
@@ -211,7 +212,7 @@ data_sv = {
     "known_labels": known_labels,
     "label_indices": label_indices,
 }
-result_sv, state_sv, meta_sv = annotator_sv.apply(data_sv, {}, None)
+result_sv = annotator_sv.apply(Element(data_sv)).data
 
 probs_sv = result_sv["cell_type_probabilities"]
 labels_sv = result_sv["cell_type_labels"]
@@ -294,7 +295,7 @@ print("=== Gradient Flow Verification ===\n")
 
 def loss_fn_ct(input_data):
     """Scalar loss from celltypist annotation."""
-    res, _, _ = annotator_ct.apply(input_data, {}, None)
+    res = annotator_ct.apply(Element(input_data)).data
     return res["cell_type_probabilities"].sum()
 
 
@@ -313,7 +314,7 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_ct['counts'])))}")
 def loss_fn_ca(input_counts):
     """Scalar loss from cellassign annotation (counts only)."""
     d = {"counts": input_counts, "marker_matrix": marker_matrix}
-    res, _, _ = annotator_ca.apply(d, {}, None)
+    res = annotator_ca.apply(Element(d)).data
     # Weight by type index to break softmax symmetry
     weights = jnp.arange(n_types, dtype=jnp.float32)
     return (res["cell_type_probabilities"] * weights[None, :]).sum()
@@ -338,7 +339,7 @@ def loss_fn_sv(input_counts):
         "known_labels": known_labels,
         "label_indices": label_indices,
     }
-    res, _, _ = annotator_sv.apply(d, {}, None)
+    res = annotator_sv.apply(Element(d)).data
     return res["cell_type_probabilities"].sum()
 
 
@@ -358,8 +359,8 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_sv)))}")
 # JIT celltypist
 print("=== JIT Compilation ===\n")
 
-jit_ct = jax.jit(lambda d: annotator_ct.apply(d, {}, None))
-result_jit_ct, _, _ = jit_ct(data_ct)
+jit_ct = jax.jit(lambda d: annotator_ct.apply(Element(d)))
+result_jit_ct = jit_ct(data_ct).data
 match_ct = jnp.allclose(
     result_ct["cell_type_probabilities"],
     result_jit_ct["cell_type_probabilities"],
@@ -369,8 +370,8 @@ print(f"Celltypist JIT matches eager: {bool(match_ct)}")
 
 # %%
 # JIT cellassign
-jit_ca = jax.jit(lambda d: annotator_ca.apply(d, {}, None))
-result_jit_ca, _, _ = jit_ca(data_ca)
+jit_ca = jax.jit(lambda d: annotator_ca.apply(Element(d)))
+result_jit_ca = jit_ca(data_ca).data
 match_ca = jnp.allclose(
     result_ca["cell_type_probabilities"],
     result_jit_ca["cell_type_probabilities"],
@@ -380,8 +381,8 @@ print(f"Cellassign JIT matches eager: {bool(match_ca)}")
 
 # %%
 # JIT scanvi
-jit_sv = jax.jit(lambda d: annotator_sv.apply(d, {}, None))
-result_jit_sv, _, _ = jit_sv(data_sv)
+jit_sv = jax.jit(lambda d: annotator_sv.apply(Element(d)))
+result_jit_sv = jit_sv(data_sv).data
 match_sv = jnp.allclose(
     result_sv["cell_type_probabilities"],
     result_jit_sv["cell_type_probabilities"],
@@ -412,7 +413,7 @@ for n_lab in labelled_counts:
         "known_labels": lab_labels,
         "label_indices": lab_idx,
     }
-    res, _, _ = annotator_sv.apply(d, {}, None)
+    res = annotator_sv.apply(Element(d)).data
     p = res["cell_type_probabilities"]
     mean_conf = float(p.max(axis=1).mean())
     scanvi_confidences.append(mean_conf)
@@ -453,7 +454,7 @@ config_zinb = CellAnnotatorConfig(
 )
 annotator_zinb = DifferentiableCellAnnotator(config_zinb, rngs=nnx.Rngs(3))
 
-result_zinb, _, _ = annotator_zinb.apply(data_sv, {}, None)
+result_zinb = annotator_zinb.apply(Element(data_sv)).data
 labels_zinb = result_zinb["cell_type_labels"]
 
 print("Scanvi gene likelihood comparison:")

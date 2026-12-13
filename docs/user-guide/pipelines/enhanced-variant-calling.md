@@ -33,6 +33,7 @@ graph LR
 from diffbio.pipelines import create_enhanced_variant_calling_pipeline
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create pipeline
 pipeline = create_enhanced_variant_calling_pipeline(
@@ -53,7 +54,7 @@ data = {
 data["reads"] = jax.nn.softmax(data["reads"], axis=-1)  # Normalize
 
 # Run pipeline
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 print(f"Pileup shape: {result['pileup'].shape}")              # (100, 4)
 print(f"Predictions shape: {result['probabilities'].shape}")   # (100, 3)
@@ -292,7 +293,7 @@ for batch in train_dataloader:
 # Disable dropout for inference
 pipeline.eval_mode()
 
-result, _, _ = pipeline.apply(test_data, {}, None)
+result = pipeline.apply(Element(test_data)).data
 ```
 
 ## Inference
@@ -302,7 +303,7 @@ result, _, _ = pipeline.apply(test_data, {}, None)
 ```python
 pipeline.eval_mode()
 
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 predictions = jnp.argmax(result["probabilities"], axis=-1)
 
 # Find variant positions
@@ -320,7 +321,7 @@ if "filter_weights" in result:
 ```python
 @jax.jit
 def fast_inference(pipeline, data):
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     return result["probabilities"], result.get("quality_scores")
 
 # Pre-compile

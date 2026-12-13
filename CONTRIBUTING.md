@@ -92,23 +92,28 @@ class MyModule(nnx.Module):
 All operators inherit from Datarax OperatorModule:
 
 ```python
-from datarax.core.operator import OperatorModule
-from datarax.core.config import OperatorConfig
 from dataclasses import dataclass
 
-@dataclass
+from datarax.core.config import OperatorConfig
+from datarax.core.element_batch import Element
+from datarax.core.operator import OperatorModule
+from flax import nnx
+
+
+@dataclass(frozen=True)
 class MyOperatorConfig(OperatorConfig):
     my_param: float = 1.0
     stochastic: bool = False
     stream_name: str | None = None
 
+
 class MyOperator(OperatorModule):
-    def __init__(self, config: MyOperatorConfig, *, rngs: nnx.Rngs = None):
+    def __init__(self, config: MyOperatorConfig, *, rngs: nnx.Rngs | None = None):
         super().__init__(config, rngs=rngs)
 
-    def apply(self, data, state, metadata, key=None, stats=None):
+    def apply(self, element: Element, key=None, stats=None) -> Element:
         # Implementation
-        return {**data, "output": result}, state, metadata
+        return element.replace(data={**element.data, "output": result})
 ```
 
 ### Testing Requirements

@@ -46,6 +46,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -146,7 +147,7 @@ pt_config = PseudotimeConfig(
 pseudotime_op = DifferentiablePseudotime(pt_config, rngs=nnx.Rngs(0))
 
 data = {"embeddings": embeddings}
-pt_result, pt_state, pt_metadata = pseudotime_op.apply(data, {}, None)
+pt_result = pseudotime_op.apply(Element(data)).data
 
 pseudotime = pt_result["pseudotime"]
 print(f"Pseudotime shape: {pseudotime.shape}")
@@ -219,7 +220,7 @@ fate_data = {
     "transition_matrix": pt_result["transition_matrix"],
     "terminal_states": terminal_states,
 }
-fate_result, _, _ = fate_op.apply(fate_data, {}, None)
+fate_result = fate_op.apply(Element(fate_data)).data
 
 fate_probs = fate_result["fate_probabilities"]
 macrostates = fate_result["macrostates"]
@@ -327,7 +328,7 @@ switch_data = {
     "counts": counts_synthetic,
     "pseudotime": pt_normalized,
 }
-switch_result, _, _ = switch_op.apply(switch_data, {}, None)
+switch_result = switch_op.apply(Element(switch_data)).data
 
 print(f"Switch times (learned init): {switch_result['switch_times'][:5].tolist()}")
 print(f"Switch scores: {switch_result['switch_scores'][:5].tolist()}")
@@ -344,7 +345,7 @@ print(f"Predicted expression shape: {switch_result['predicted_expression'].shape
 # Pseudotime gradient flow
 def pt_loss_fn(input_data):
     """Scalar loss from pseudotime values."""
-    result, _, _ = pseudotime_op.apply(input_data, {}, None)
+    result = pseudotime_op.apply(Element(input_data)).data
     return result["pseudotime"].sum()
 
 
@@ -362,7 +363,7 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(pt_grad_emb)))}")
 def fate_loss_fn(transition_matrix):
     """Scalar loss from fate probabilities."""
     input_data = {"transition_matrix": transition_matrix, "terminal_states": terminal_states}
-    result, _, _ = fate_op.apply(input_data, {}, None)
+    result = fate_op.apply(Element(input_data)).data
     return result["fate_probabilities"].sum()
 
 
@@ -379,14 +380,14 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(fate_grad_tm)))}")
 
 # %%
 # Pseudotime JIT
-jit_pt = jax.jit(lambda d: pseudotime_op.apply(d, {}, None))
-pt_result_jit, _, _ = jit_pt({"embeddings": embeddings})
+jit_pt = jax.jit(lambda d: pseudotime_op.apply(Element(d)))
+pt_result_jit = jit_pt({"embeddings": embeddings}).data
 pt_match = jnp.allclose(pseudotime, pt_result_jit["pseudotime"], atol=1e-4)
 print(f"Pseudotime matches (eager vs JIT): {bool(pt_match)}")
 
 # Fate probability JIT
-jit_fate = jax.jit(lambda d: fate_op.apply(d, {}, None))
-fate_result_jit, _, _ = jit_fate(fate_data)
+jit_fate = jax.jit(lambda d: fate_op.apply(Element(d)))
+fate_result_jit = jit_fate(fate_data).data
 fate_match = jnp.allclose(
     fate_probs,
     fate_result_jit["fate_probabilities"],
@@ -414,7 +415,7 @@ for n_comp in component_counts:
         root_cell_index=0,
     )
     comp_op = DifferentiablePseudotime(comp_config, rngs=nnx.Rngs(0))
-    comp_result, _, _ = comp_op.apply({"embeddings": embeddings}, {}, None)
+    comp_result = comp_op.apply(Element({"embeddings": embeddings})).data
     comp_pt = comp_result["pseudotime"]
 
     inferred_r = jnp.argsort(jnp.argsort(comp_pt)).astype(jnp.float32)

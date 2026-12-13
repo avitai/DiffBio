@@ -39,6 +39,7 @@ Cell type deconvolution for spatial transcriptomics data.
 ```python
 from flax import nnx
 from diffbio.operators.multiomics import SpatialDeconvolution, SpatialDeconvolutionConfig
+from datarax.core.element_batch import Element
 
 # Configure deconvolution
 config = SpatialDeconvolutionConfig(
@@ -57,7 +58,7 @@ data = {
     "spatial_expression": spot_expression,     # (n_spots, n_genes)
     "reference_profiles": cell_type_profiles,  # (n_cell_types, n_genes)
 }
-result, state, metadata = deconv.apply(data, {}, None)
+result = deconv.apply(Element(data)).data
 
 # Get cell type proportions
 proportions = result["proportions"]            # (n_spots, n_cell_types)
@@ -101,7 +102,7 @@ def deconv_loss(deconv, spatial_expr, reference):
         "spatial_expression": spatial_expr,
         "reference_profiles": reference,
     }
-    result, _, _ = deconv.apply(data, {}, None)
+    result = deconv.apply(Element(data)).data
 
     # Reconstruction loss
     recon_loss = jnp.mean((result["reconstructed"] - spatial_expr) ** 2)
@@ -120,6 +121,7 @@ Chromatin contact analysis for Hi-C and related 3C data.
 
 ```python
 from diffbio.operators.multiomics import HiCContactAnalysis, HiCContactAnalysisConfig
+from datarax.core.element_batch import Element
 
 # Configure Hi-C analysis
 config = HiCContactAnalysisConfig(
@@ -135,7 +137,7 @@ hic_analysis = HiCContactAnalysis(config, rngs=rngs)
 
 # Analyze contact matrix
 data = {"contact_matrix": hic_matrix}  # (n_bins, n_bins)
-result, state, metadata = hic_analysis.apply(data, {}, None)
+result = hic_analysis.apply(Element(data)).data
 
 # Get results
 normalized = result["normalized_contacts"]  # Distance-normalized
@@ -192,7 +194,7 @@ boundaries = jax.nn.sigmoid(-gradient(insulation) / temperature)
 def hic_loss(hic_model, contact_matrix, known_loops):
     """Train Hi-C analysis model."""
     data = {"contact_matrix": contact_matrix}
-    result, _, _ = hic_model.apply(data, {}, None)
+    result = hic_model.apply(Element(data)).data
 
     # Loop detection loss
     loop_loss = binary_cross_entropy(result["loop_scores"], known_loops)
@@ -215,6 +217,7 @@ from diffbio.operators.multiomics import (
     DifferentiableSpatialGeneDetector,
     SpatialGeneDetectorConfig,
 )
+from datarax.core.element_batch import Element
 
 # Configure detector
 config = SpatialGeneDetectorConfig(
@@ -237,7 +240,7 @@ data = {
     "expression": expression,        # (n_spots, n_genes) - Gene expression
     "total_counts": total_counts,   # (n_spots,) - Optional normalization
 }
-result, state, metadata = detector.apply(data, {}, None)
+result = detector.apply(Element(data)).data
 
 # Get results
 fsv = result["fsv"]                      # Fraction of Spatial Variance
@@ -290,7 +293,7 @@ Where:
 ```python
 def spatial_loss(detector, data):
     """Train spatial gene detector."""
-    result, _, _ = detector.apply(data, {}, None)
+    result = detector.apply(Element(data)).data
 
     # Maximize spatial variance detection
     fsv_loss = -result["fsv"].mean()
@@ -329,6 +332,7 @@ Multi-omics VAE with Product-of-Experts (PoE) latent fusion, inspired by MULTIVI
 
 ```python
 from diffbio.operators.multiomics import DifferentiableMultiOmicsVAE, MultiOmicsVAEConfig
+from datarax.core.element_batch import Element
 
 config = MultiOmicsVAEConfig(
     modality_dims=[2000, 500],  # RNA-seq (2000 genes), ATAC-seq (500 peaks)
@@ -344,7 +348,7 @@ data = {
     "rna_counts": rna_expression,    # (n_cells, 2000)
     "atac_counts": atac_counts,      # (n_cells, 500)
 }
-result, state, metadata = vae.apply(data, {}, None)
+result = vae.apply(Element(data)).data
 
 latent = result["joint_latent"]           # (n_cells, latent_dim)
 rna_recon = result["rna_reconstructed"]   # (n_cells, 2000)
@@ -382,22 +386,17 @@ Combine multiple data modalities:
 ```python
 from diffbio.operators.multiomics import SpatialDeconvolution
 from diffbio.operators.epigenomics import ChromatinStateAnnotator
+from datarax.core.element_batch import Element
 
 # Spatial transcriptomics + ATAC-seq
 spatial_expr = ...  # Gene expression per spot
 atac_signal = ...   # Chromatin accessibility
 
 # Deconvolve cell types
-deconv_result, _, _ = spatial_deconv.apply(
-    {"spatial_expression": spatial_expr, "reference_profiles": ref},
-    {}, None
-)
+deconv_result = spatial_deconv.apply(Element({"spatial_expression": spatial_expr, "reference_profiles": ref})).data
 
 # Annotate chromatin states
-chrom_result, _, _ = chromatin_annotator.apply(
-    {"histone_marks": atac_signal},
-    {}, None
-)
+chrom_result = chromatin_annotator.apply(Element({"histone_marks": atac_signal})).data
 
 # Combine for multi-modal analysis
 combined_features = jnp.concatenate([

@@ -45,6 +45,7 @@ from diffbio.operators.rna_structure import (
     RNAFoldConfig,
     create_rna_fold_predictor,
 )
+from datarax.core.element_batch import Element
 
 # Create predictor
 predictor = create_rna_fold_predictor(
@@ -61,7 +62,7 @@ sequence = jax.nn.one_hot(seq_indices, num_classes=4)
 
 # Apply predictor
 data = {"sequence": sequence}
-result, state, metadata = predictor.apply(data, {}, None)
+result = predictor.apply(Element(data)).data
 
 # Get results
 bp_probs = result["bp_probs"]           # (50, 50) base pair probabilities
@@ -135,6 +136,7 @@ predictor_high = create_rna_fold_predictor(temperature=5.0, rngs=nnx.Rngs(0))
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 predictor = create_rna_fold_predictor(temperature=1.0, rngs=nnx.Rngs(0))
 optimizer = optax.adam(1e-3)
@@ -143,7 +145,7 @@ opt_state = optimizer.init(nnx.state(predictor, nnx.Param))
 def loss_fn(model, sequence, target_bp):
     """MSE loss for target base pair probabilities."""
     data = {"sequence": sequence}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     return jnp.mean((result["bp_probs"] - target_bp) ** 2)
 
 @nnx.jit
@@ -166,7 +168,7 @@ soft_sequence = jax.nn.softmax(logits, axis=-1)
 
 def design_loss(seq):
     """Loss for designing sequences with target structure."""
-    result, _, _ = predictor.apply({"sequence": seq}, {}, None)
+    result = predictor.apply(Element({"sequence": seq})).data
     # Maximize probability of target base pairs
     target_pairs = [...]  # Define target (i,j) pairs
     loss = 0.0
@@ -182,8 +184,9 @@ grads = jax.grad(design_loss)(soft_sequence)
 
 ```python
 import matplotlib.pyplot as plt
+from datarax.core.element_batch import Element
 
-result, _, _ = predictor.apply({"sequence": sequence}, {}, None)
+result = predictor.apply(Element({"sequence": sequence})).data
 bp_probs = result["bp_probs"]
 
 plt.figure(figsize=(8, 8))

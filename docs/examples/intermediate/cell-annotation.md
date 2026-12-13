@@ -17,6 +17,7 @@ uv run python examples/singlecell/cell_annotation.py
 
 ```python
 from diffbio.operators.singlecell import CellAnnotatorConfig, DifferentiableCellAnnotator
+from datarax.core.element_batch import Element
 
 config_ct = CellAnnotatorConfig(
     annotation_mode="celltypist", n_cell_types=3, n_genes=20,
@@ -25,7 +26,7 @@ config_ct = CellAnnotatorConfig(
 annotator_ct = DifferentiableCellAnnotator(config_ct, rngs=nnx.Rngs(0))
 
 data_ct = {"counts": counts}
-result_ct, _, _ = annotator_ct.apply(data_ct, {}, None)
+result_ct = annotator_ct.apply(Element(data_ct)).data
 ```
 
 ## Results

@@ -29,6 +29,7 @@ from diffbio.pipelines import (
     DifferentialExpressionPipeline,
     DEPipelineConfig,
 )
+from datarax.core.element_batch import Element
 
 config = DEPipelineConfig(
     n_genes=2000,
@@ -42,7 +43,7 @@ data = {
     "counts": count_matrix,      # (n_samples, n_genes)
     "design": design_matrix,     # (n_samples, n_conditions)
 }
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 log2fc = result["log_fold_change"]
 pvalues = result["p_values"]

@@ -86,7 +86,7 @@ loss = cluster_loss(
 
 ```python
 def combined_loss(model, data):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     # Batch mixing (negate to maximize)
     l_batch = -batch_loss(result["embeddings"], data["batch_ids"])

@@ -182,7 +182,7 @@ peak_caller = DifferentiablePeakCaller(config, rngs=rngs)
 
 # Apply peak calling
 data = {"coverage": signal}
-result, _, _ = peak_caller.apply(data, {}, None)
+result = peak_caller.apply(Element(data)).data
 
 peak_probs = result["peak_probabilities"]
 peak_scores = result["peak_scores"]
@@ -463,7 +463,7 @@ annotator = ChromatinStateAnnotator(config, rngs=nnx.Rngs(42))
 
 # Apply chromatin state annotation
 data = {"histone_marks": marks}
-result, _, _ = annotator.apply(data, {}, None)
+result = annotator.apply(Element(data)).data
 
 state_posteriors = result["state_posteriors"]
 viterbi_path = result["viterbi_path"]
@@ -624,11 +624,12 @@ Both operators have learnable parameters that can be optimized:
 
 ```python
 import optax
+from datarax.core.element_batch import Element
 
 # Example: Train peak caller on labeled data
 def peak_loss(peak_caller, signal, labels):
     """Binary cross-entropy loss for peak detection."""
-    result, _, _ = peak_caller.apply({"coverage": signal}, {}, None)
+    result = peak_caller.apply(Element({"coverage": signal})).data
     probs = result["peak_probabilities"]
 
     # Binary cross-entropy
@@ -680,7 +681,7 @@ Now let's compare the trained model's performance against the untrained baseline
 untrained_metrics = {'precision': 0.4892, 'recall': 0.8934, 'f1': 0.6322}
 
 # Re-run peak calling with trained model
-result_trained, _, _ = peak_caller.apply({"coverage": signal}, {}, None)
+result_trained = peak_caller.apply(Element({"coverage": signal})).data
 peak_probs_trained = result_trained["peak_probabilities"]
 
 # Calculate metrics for trained model
@@ -804,7 +805,7 @@ untrained_posteriors = np.array(state_posteriors)
 # Define HMM loss (negative log-likelihood)
 def hmm_loss(model, histone_marks, true_states):
     """Negative log-likelihood loss for HMM training."""
-    result, _, _ = model.apply({"histone_marks": histone_marks}, {}, None)
+    result = model.apply(Element({"histone_marks": histone_marks})).data
 
     # Maximize log-likelihood
     nll = -result["log_likelihood"]
@@ -853,7 +854,7 @@ Final loss: 0.1876
 
 ```python
 # Re-run annotation with trained model
-result_trained, _, _ = annotator.apply({"histone_marks": marks}, {}, None)
+result_trained = annotator.apply(Element({"histone_marks": marks})).data
 state_posteriors_trained = result_trained["state_posteriors"]
 predicted_states_trained = state_posteriors_trained.argmax(axis=-1)
 

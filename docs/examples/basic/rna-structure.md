@@ -69,7 +69,7 @@ predictor = DifferentiableRNAFold(config, rngs=rngs)
 ```python
 # Predict secondary structure
 data = {"sequence": rna_seq}
-result, _, _ = predictor.apply(data, {}, None)
+result = predictor.apply(Element(data)).data
 
 bp_probs = result["bp_probs"]
 log_z = result["partition_function"]
@@ -174,7 +174,7 @@ The RNA folding operator is fully differentiable:
 ```python
 def structure_loss(predictor, data):
     """Loss function based on structure."""
-    result, _, _ = predictor.apply(data, {}, None)
+    result = predictor.apply(Element(data)).data
     # Maximize partition function (minimize folding energy)
     return -result["partition_function"]
 

@@ -111,7 +111,7 @@ molecules = [
 fingerprints = []
 for name, smiles in molecules:
     graph = smiles_to_graph(smiles)
-    result, _, _ = fp_op.apply(graph, {}, None)
+    result = fp_op.apply(Element(graph)).data
     fingerprints.append(result["fingerprint"])
 
 # Compute pairwise similarities

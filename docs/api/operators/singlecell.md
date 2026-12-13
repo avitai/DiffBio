@@ -400,12 +400,13 @@ Differentiable operators for single-cell analysis including clustering, batch co
 ```python
 from flax import nnx
 from diffbio.operators.singlecell import SoftKMeansClustering, SoftClusteringConfig
+from datarax.core.element_batch import Element
 
 config = SoftClusteringConfig(n_clusters=10, n_features=50)
 clustering = SoftKMeansClustering(config, rngs=nnx.Rngs(42))
 
 data = {"embeddings": embeddings}  # (n_cells, n_embeddings)
-result, _, _ = clustering.apply(data, {}, None)
+result = clustering.apply(Element(data)).data
 assignments = result["cluster_assignments"]
 ```
 
@@ -413,12 +414,13 @@ assignments = result["cluster_assignments"]
 
 ```python
 from diffbio.operators.singlecell import DifferentiableHarmony, BatchCorrectionConfig
+from datarax.core.element_batch import Element
 
 config = BatchCorrectionConfig(n_clusters=50, n_features=50)
 harmony = DifferentiableHarmony(config, rngs=nnx.Rngs(42))
 
 data = {"embeddings": embeddings, "batch_ids": batch_labels}
-result, _, _ = harmony.apply(data, {}, None)
+result = harmony.apply(Element(data)).data
 corrected = result["corrected_embeddings"]
 ```
 
@@ -426,11 +428,12 @@ corrected = result["corrected_embeddings"]
 
 ```python
 from diffbio.operators.singlecell import DifferentiableVelocity, VelocityConfig
+from datarax.core.element_batch import Element
 
 config = VelocityConfig(n_genes=2000, hidden_dim=64)
 velocity = DifferentiableVelocity(config, rngs=nnx.Rngs(42))
 
 data = {"spliced": spliced, "unspliced": unspliced}
-result, _, _ = velocity.apply(data, {}, None)
+result = velocity.apply(Element(data)).data
 vel = result["velocity"]
 ```

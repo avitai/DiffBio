@@ -25,6 +25,7 @@ from diffbio.operators.crispr import (
     CRISPRScorerConfig,
     create_crispr_scorer,
 )
+from datarax.core.element_batch import Element
 
 # Configure scorer
 config = CRISPRScorerConfig(
@@ -45,7 +46,7 @@ guides = jax.nn.one_hot(guide_indices, 4)  # (n_guides, length, 4)
 
 # Apply scoring
 data = {"guides": guides}
-result, state, metadata = scorer.apply(data, {}, None)
+result = scorer.apply(Element(data)).data
 
 # Get efficiency scores
 scores = result["efficiency_scores"]  # (n_guides,) in [0, 1]
@@ -116,6 +117,7 @@ encoded = encode_guide(guide_seq)  # (23, 4)
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 scorer = create_crispr_scorer(guide_length=23)
 optimizer = optax.adam(1e-3)
@@ -123,7 +125,7 @@ opt_state = optimizer.init(nnx.state(scorer, nnx.Param))
 
 def loss_fn(model, guides, target_scores):
     """MSE loss for efficiency prediction."""
-    result, _, _ = model.apply({"guides": guides}, {}, None)
+    result = model.apply(Element({"guides": guides})).data
     predicted = result["efficiency_scores"]
     return jnp.mean((predicted - target_scores) ** 2)
 
@@ -149,7 +151,7 @@ scorer.eval()
 scorer.eval()
 
 # Score a batch of guides
-result, _, _ = scorer.apply({"guides": test_guides}, {}, None)
+result = scorer.apply(Element({"guides": test_guides})).data
 scores = result["efficiency_scores"]
 
 # Rank guides by predicted efficiency
@@ -171,7 +173,7 @@ all_scores = []
 
 for i in range(0, len(all_guides), batch_size):
     batch = all_guides[i:i+batch_size]
-    result, _, _ = scorer.apply({"guides": batch}, {}, None)
+    result = scorer.apply(Element({"guides": batch})).data
     all_scores.append(result["efficiency_scores"])
 
 all_scores = jnp.concatenate(all_scores)
@@ -184,6 +186,7 @@ all_scores = jnp.concatenate(all_scores)
 ```python
 from diffbio.operators.crispr import create_crispr_scorer
 from diffbio.operators.alignment import SmoothSmithWaterman
+from datarax.core.element_batch import Element
 
 # 1. Generate candidate guides from target sequence
 def generate_candidates(target_seq, pam="NGG"):
@@ -202,7 +205,7 @@ scorer.eval()
 candidate_seqs = generate_candidates(target_dna)
 encoded = jnp.stack([encode_guide(seq) for seq in candidate_seqs])
 
-result, _, _ = scorer.apply({"guides": encoded}, {}, None)
+result = scorer.apply(Element({"guides": encoded})).data
 efficiency_scores = result["efficiency_scores"]
 
 # 3. Filter by efficiency threshold

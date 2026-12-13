@@ -59,6 +59,7 @@ import jax
 import jax.numpy as jnp
 from flax import nnx
 from diffbio.operators.singlecell import SoftKMeansClustering, SoftClusteringConfig
+from datarax.core.element_batch import Element
 
 # Configure and create an operator
 config = SoftClusteringConfig(n_clusters=5, n_features=20)
@@ -66,7 +67,7 @@ operator = SoftKMeansClustering(config, rngs=nnx.Rngs(42))
 
 # Generate synthetic data and run
 data = {"embeddings": jax.random.normal(jax.random.key(0), (100, 20))}
-result, state, metadata = operator.apply(data, {}, None)
+result = operator.apply(Element(data)).data
 print(f"Cluster assignments: {result['cluster_assignments'].shape}")
 ```
 
@@ -75,7 +76,7 @@ print(f"Cluster assignments: {result['cluster_assignments'].shape}")
 ```python
 # Gradients flow through all operators
 def loss_fn(input_data):
-    result, _, _ = operator.apply(input_data, {}, None)
+    result = operator.apply(Element(input_data)).data
     return result["cluster_assignments"].sum()
 
 grad = jax.grad(loss_fn)(data)

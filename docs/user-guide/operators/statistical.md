@@ -21,6 +21,7 @@ Hidden Markov Model with differentiable forward algorithm using logsumexp.
 ```python
 from flax import nnx
 from diffbio.operators.statistical import DifferentiableHMM, HMMConfig
+from datarax.core.element_batch import Element
 
 # Configure HMM
 config = HMMConfig(
@@ -35,7 +36,7 @@ hmm = DifferentiableHMM(config, rngs=rngs)
 
 # Apply to observation sequence
 data = {"observations": obs_sequence}  # (seq_length, n_observations)
-result, state, metadata = hmm.apply(data, {}, None)
+result = hmm.apply(Element(data)).data
 
 # Get results
 log_likelihood = result["log_likelihood"]
@@ -84,6 +85,7 @@ Negative binomial GLM for modeling overdispersed count data, as used in differen
 
 ```python
 from diffbio.operators.statistical import DifferentiableNBGLM, NBGLMConfig
+from datarax.core.element_batch import Element
 
 # Configure NB-GLM
 config = NBGLMConfig(
@@ -102,7 +104,7 @@ data = {
     "design": design_matrix,   # (n_samples, n_covariates)
     "size_factors": size_factors,  # (n_samples,)
 }
-result, state, metadata = nbglm.apply(data, {}, None)
+result = nbglm.apply(Element(data)).data
 
 # Get results
 betas = result["coefficients"]       # (n_genes, n_covariates)
@@ -152,6 +154,7 @@ Unrolled EM algorithm for transcript quantification, inspired by tools like Salm
 
 ```python
 from diffbio.operators.statistical import DifferentiableEMQuantifier, EMQuantifierConfig
+from datarax.core.element_batch import Element
 
 # Configure EM quantifier
 config = EMQuantifierConfig(
@@ -170,7 +173,7 @@ data = {
     "counts": eq_counts,                 # Counts per equivalence class
     "effective_lengths": eff_lengths,    # Transcript effective lengths
 }
-result, state, metadata = em_quant.apply(data, {}, None)
+result = em_quant.apply(Element(data)).data
 
 # Get TPM values
 tpm = result["tpm"]                      # (n_transcripts,)
@@ -203,12 +206,13 @@ DiffBio unrolls EM iterations for end-to-end gradient flow.
 
 ```python
 from diffbio.losses.statistical_losses import HMMLikelihoodLoss
+from datarax.core.element_batch import Element
 
 hmm_loss = HMMLikelihoodLoss(rngs=nnx.Rngs(0))
 
 def train_hmm(hmm, observations):
     data = {"observations": observations}
-    result, _, _ = hmm.apply(data, {}, None)
+    result = hmm.apply(Element(data)).data
     return hmm_loss(result["log_likelihood"])
 
 grads = nnx.grad(train_hmm)(hmm, train_observations)
@@ -218,6 +222,7 @@ grads = nnx.grad(train_hmm)(hmm, train_observations)
 
 ```python
 from diffbio.losses.statistical_losses import NegativeBinomialLoss
+from datarax.core.element_batch import Element
 
 nb_loss = NegativeBinomialLoss()
 
@@ -227,7 +232,7 @@ def train_nbglm(nbglm, counts, design, size_factors):
         "design": design,
         "size_factors": size_factors,
     }
-    result, _, _ = nbglm.apply(data, {}, None)
+    result = nbglm.apply(Element(data)).data
 
     return nb_loss(
         counts=counts,

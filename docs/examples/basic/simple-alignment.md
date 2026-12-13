@@ -63,7 +63,7 @@ Sequence 2 shape: (8, 4)
 ```python
 # Run the alignment via apply()
 data = {"seq1": seq1, "seq2": seq2}
-result, _, _ = aligner.apply(data, {}, None)
+result = aligner.apply(Element(data)).data
 
 print(f"Alignment score: {result['score']:.4f}")
 print(f"Alignment matrix shape: {result['alignment_matrix'].shape}")  # (9, 9)
@@ -138,7 +138,7 @@ def alignment_loss(scoring_matrix, seq1, seq2):
     config = SmithWatermanConfig(temperature=1.0)
     aligner = SmoothSmithWaterman(config, scoring_matrix=scoring_matrix)
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     return -result["score"]  # Negative because we want to maximize
 
 # Compute gradient w.r.t. scoring matrix
@@ -173,7 +173,7 @@ data = {
 }
 
 # Apply operator
-result_data, state, metadata = aligner.apply(data, {}, None)
+result_data = aligner.apply(Element(data)).data
 
 # Access results
 print(f"Score: {result_data['score']:.4f}")
@@ -208,7 +208,7 @@ batch_seq2 = jnp.stack([
 # Vectorize alignment
 def align_pair(s1, s2):
     data = {"seq1": s1, "seq2": s2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     return result["score"]
 
 batch_align = jax.vmap(align_pair)
@@ -234,7 +234,7 @@ for temp in temperatures:
     config = SmithWatermanConfig(temperature=temp)
     aligner = SmoothSmithWaterman(config, scoring_matrix=scoring_matrix)
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     print(f"Temperature {temp}: score = {result['score']:.4f}")
 ```
 
@@ -257,6 +257,7 @@ Train the scoring matrix for a specific task:
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Initial scoring matrix
 initial_scoring = create_dna_scoring_matrix(match=2.0, mismatch=-1.0)
@@ -270,7 +271,7 @@ target_score = 10.0
 
 def loss(aligner, seq1, seq2, target):
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     return (result["score"] - target) ** 2
 
 # Optimizer
@@ -291,7 +292,7 @@ for step in range(100):
 
 # Final score
 final_data = {"seq1": seq1, "seq2": seq2}
-final_result, _, _ = aligner.apply(final_data, {}, None)
+final_result = aligner.apply(Element(final_data)).data
 print(f"Final score: {final_result['score']:.4f} (target: {target_score})")
 ```
 
@@ -313,14 +314,14 @@ Compare the soft alignment before and after training:
 ```python
 # Get alignment after training
 final_data = {"seq1": seq1, "seq2": seq2}
-final_result, _, _ = aligner.apply(final_data, {}, None)
+final_result = aligner.apply(Element(final_data)).data
 
 # Visualization comparing before and after
 fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
 # Before training (using initial aligner)
 initial_aligner = SmoothSmithWaterman(config, scoring_matrix=initial_scoring)
-initial_result, _, _ = initial_aligner.apply(final_data, {}, None)
+initial_result = initial_aligner.apply(Element(final_data)).data
 
 im1 = axes[0].imshow(initial_result["soft_alignment"], cmap='viridis', vmin=0, vmax=1)
 axes[0].set_xlabel('Sequence 2 position')

@@ -76,6 +76,7 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX backend: {jax.default_backend()}")
 
@@ -559,7 +560,7 @@ downsampler = ReadDownsampler(
 
 sample_counts = jnp.array([[100.0, 200.0, 50.0, 300.0, 10.0]])
 data_in = {"counts": sample_counts}
-result_ds, _, _ = downsampler.apply(data_in, {}, None)
+result_ds = downsampler.apply(Element(data_in)).data
 
 print(f"Original total: {float(sample_counts.sum()):.0f}")
 print(f"Downsampled total: {float(result_ds['counts'].sum()):.0f}")
@@ -568,7 +569,7 @@ print(f"Downsampled total: {float(result_ds['counts'].sum()):.0f}")
 # Verify differentiability
 def ds_loss(counts):
     """Compute sum of downsampled counts for gradient verification."""
-    res, _, _ = downsampler.apply({"counts": counts}, {}, None)
+    res = downsampler.apply(Element({"counts": counts})).data
     return res["counts"].sum()
 
 
@@ -595,7 +596,7 @@ for frac in fractions:
         ),
         rngs=nnx.Rngs(0),
     )
-    res, _, _ = ds.apply({"counts": sample_counts}, {}, None)
+    res = ds.apply(Element({"counts": sample_counts})).data
     downsampled_totals.append(float(res["counts"].sum()))
 
 fig, ax = plt.subplots(figsize=(6, 4))

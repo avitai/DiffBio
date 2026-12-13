@@ -36,6 +36,7 @@ graph LR
 from diffbio.pipelines import create_single_cell_pipeline
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create pipeline
 pipeline = create_single_cell_pipeline(
@@ -57,7 +58,7 @@ data = {
 data["ambient_profile"] = data["ambient_profile"] / data["ambient_profile"].sum()
 
 # Run pipeline
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 print(f"Normalized shape: {result['normalized'].shape}")        # (100, 2000)
 print(f"Latent shape: {result['latent'].shape}")                # (100, 64)
@@ -311,13 +312,14 @@ from diffbio.pipelines import create_single_cell_pipeline
 from diffbio.losses import ClusteringCompactnessLoss
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 pipeline = create_single_cell_pipeline(n_genes=2000, n_clusters=10)
 optimizer = optax.adam(1e-3)
 opt_state = optimizer.init(nnx.state(pipeline, nnx.Param))
 
 def loss_fn(pipeline, data, labels):
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     # Cross-entropy with true cell type labels
     log_probs = jnp.log(result["cluster_assignments"] + 1e-10)
     return -jnp.mean(jnp.sum(labels * log_probs, axis=-1))
@@ -341,12 +343,13 @@ pipeline.eval_mode()
 
 ```python
 from diffbio.losses import VAELoss, ClusteringCompactnessLoss
+from datarax.core.element_batch import Element
 
 vae_loss = VAELoss(kl_weight=0.1)
 cluster_loss = ClusteringCompactnessLoss()
 
 def combined_loss(pipeline, data):
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
 
     # VAE reconstruction + KL divergence
     vae_l = vae_loss(result["normalized"], data["counts"], ...)
@@ -367,7 +370,7 @@ def combined_loss(pipeline, data):
 ```python
 pipeline.eval_mode()
 
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 # Get hard cluster assignments
 hard_assignments = jnp.argmax(result["cluster_assignments"], axis=-1)
@@ -381,8 +384,9 @@ print(f"Cell 0 cluster probabilities: {cell_type_probs[0]}")
 
 ```python
 import matplotlib.pyplot as plt
+from datarax.core.element_batch import Element
 
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 # 2D UMAP visualization colored by cluster
 embeddings = result["embeddings_2d"]
@@ -409,7 +413,7 @@ plt.show()
 ```python
 # Project new cells using trained pipeline
 pipeline.eval_mode()
-new_result, _, _ = pipeline.apply(new_data, {}, None)
+new_result = pipeline.apply(Element(new_data)).data
 
 # Clusters are assigned based on trained centroids
 new_clusters = jnp.argmax(new_result["cluster_assignments"], axis=-1)
@@ -446,6 +450,7 @@ if pipeline.clustering is not None:
 ```python
 import scanpy as sc
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Load data
 adata = sc.read_h5ad("data.h5ad")
@@ -458,7 +463,7 @@ data = {
 }
 
 # Run pipeline
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 # Store results back in AnnData
 adata.obsm["X_latent"] = result["latent"]

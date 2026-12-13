@@ -25,7 +25,7 @@ def pipeline_loss(pipeline, data, targets):
     # - Quality threshold
     # - Pileup weighting
     # - Classifier weights
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     return softmax_cross_entropy(result["logits"], targets)
 
 grads = jax.grad(pipeline_loss)(pipeline, data, targets)
@@ -210,6 +210,7 @@ For more control, implement your own training loop:
 import jax
 from flax import nnx
 from substrax.optim import OptimizerConfig, create_transformation
+from datarax.core.element_batch import Element
 
 # The same spec the trainer uses, as a bare optax transformation
 optimizer = create_transformation(
@@ -224,7 +225,7 @@ opt_state = optimizer.init(params)
 @jax.jit
 def train_step(pipeline, opt_state, batch, targets):
     def loss_fn(model):
-        result, _, _ = model.apply(batch, {}, None)
+        result = model.apply(Element(batch)).data
         return softmax_cross_entropy(result["logits"], targets["labels"])
 
     loss, grads = jax.value_and_grad(loss_fn)(pipeline)
@@ -286,7 +287,7 @@ def train_with_validation(pipeline, train_data, val_data, config):
         pipeline.eval_mode()
         val_loss = 0.0
         for batch, targets in val_data:
-            result, _, _ = pipeline.apply(batch, {}, None)
+            result = pipeline.apply(Element(batch)).data
             val_loss += float(loss_fn(result, targets))
         val_loss /= len(val_data)
 
@@ -381,7 +382,7 @@ pipeline_replicated = jax.device_put_replicated(pipeline, devices)
 @jax.pmap
 def parallel_train_step(pipeline, batch, targets):
     def loss_fn(model):
-        result, _, _ = model.apply(batch, {}, None)
+        result = model.apply(Element(batch)).data
         return softmax_cross_entropy(result["logits"], targets["labels"])
 
     loss, grads = jax.value_and_grad(loss_fn)(pipeline)

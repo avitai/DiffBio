@@ -83,7 +83,7 @@ harmony = DifferentiableHarmony(config, rngs=rngs)
 ```python
 # Correct batch effects
 data = {"embeddings": embeddings, "batch_labels": batch_labels}
-result, _, _ = harmony.apply(data, {}, None)
+result = harmony.apply(Element(data)).data
 
 corrected = result["corrected_embeddings"]
 assignments = result["cluster_assignments"]
@@ -186,12 +186,13 @@ DifferentiableHarmony enables gradient-based optimization:
 
 ```python
 from diffbio.losses.singlecell_losses import BatchMixingLoss
+from datarax.core.element_batch import Element
 
 # Create batch mixing loss (n_batches must be static for JIT compatibility)
 loss_fn = BatchMixingLoss(n_neighbors=15, n_batches=n_batches, temperature=1.0)
 
 def total_loss(harmony, data):
-    result, _, _ = harmony.apply(data, {}, None)
+    result = harmony.apply(Element(data)).data
     corrected = result["corrected_embeddings"]
     # Compute batch mixing entropy directly on the embeddings/labels.
     return loss_fn(corrected, data["batch_labels"])
@@ -217,6 +218,7 @@ Combine batch correction with soft k-means clustering:
 
 ```python
 from diffbio.operators.singlecell import SoftKMeansClustering, SoftClusteringConfig
+from datarax.core.element_batch import Element
 
 # First apply batch correction
 corrected = result["corrected_embeddings"]
@@ -230,7 +232,7 @@ cluster_config = SoftClusteringConfig(
 kmeans = SoftKMeansClustering(cluster_config, rngs=nnx.Rngs(42))
 
 cluster_data = {"embeddings": corrected}
-cluster_result, _, _ = kmeans.apply(cluster_data, {}, None)
+cluster_result = kmeans.apply(Element(cluster_data)).data
 
 print(f"Cluster assignments shape: {cluster_result['cluster_assignments'].shape}")
 ```

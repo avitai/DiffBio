@@ -41,14 +41,16 @@ Every DiffBio operator inherits from datarax's `OperatorModule` and exposes
 a single entry point:
 
 ```python
-result, state, metadata = operator.apply(data, state, metadata)
+from datarax.core.element_batch import Element
+
+output = operator.apply(Element(data, state=state))
+result = output.data
 ```
 
-| Argument | Type | Typical Value | Purpose |
+| Field | Type | Typical Value | Purpose |
 |---|---|---|---|
-| `data` | `dict[str, Array]` | `{"counts": jnp.array(...)}` | Input tensors keyed by name |
-| `state` | `dict` | `{}` | Per-element state (empty for stateless ops) |
-| `metadata` | `dict \| None` | `None` | Optional metadata |
+| `element.data` | `dict[str, Array]` | `{"counts": jnp.array(...)}` | Input tensors keyed by name |
+| `element.state` | `dict` | `{}` | Per-element state (empty for stateless ops) |
 
 The result dict contains the original input keys plus new keys added by the
 operator. This makes chaining trivial — the output of one operator is the
@@ -56,10 +58,10 @@ input to the next.
 
 ```python
 # Chain: Impute → Cluster → Pseudotime
-result, _, _ = imputer.apply({"counts": counts}, {}, None)
+result = imputer.apply(Element({"counts": counts})).data
 result["embeddings"] = result["imputed_counts"]
-result, _, _ = clusterer.apply(result, {}, None)
-result, _, _ = pseudotime.apply(result, {}, None)
+result = clusterer.apply(Element(result)).data
+result = pseudotime.apply(Element(result)).data
 
 # result now contains counts, imputed_counts, cluster_assignments, pseudotime, ...
 ```
@@ -133,8 +135,8 @@ optimize all upstream operator parameters jointly:
 
 ```python
 def pipeline_loss(data):
-    r1, _, _ = normalizer.apply(data, {}, None)
-    r2, _, _ = clusterer.apply(r1, {}, None)
+    r1 = normalizer.apply(Element(data)).data
+    r2 = clusterer.apply(Element(r1)).data
     return r2["cluster_assignments"].sum()
 
 grad = jax.grad(pipeline_loss)(data)
@@ -181,8 +183,9 @@ scientific-training infrastructure, and Calibrax provides evaluation and
 benchmark governance.
 
 ```python
+from datarax.core.element_batch import Element
 # DiffBio operator produces latent representations
-result, _, _ = vae_normalizer.apply(data, {}, None)
+result = vae_normalizer.apply(Element(data)).data
 
 # calibrax evaluates clustering quality
 from calibrax.metrics.functional.clustering import silhouette_score

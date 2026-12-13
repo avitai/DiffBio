@@ -130,6 +130,9 @@ implement the `apply()` contract:
 from datarax.core.operator import OperatorModule
 from flax import nnx
 import jax.numpy as jnp
+import jax
+from typing import Any
+from datarax.core.element_batch import Element
 
 class MyOperator(OperatorModule):
     """One-line description of what this operator does.
@@ -147,10 +150,14 @@ class MyOperator(OperatorModule):
         self.param = nnx.Param(jnp.array(config.my_param))
 
     def apply(
-        self, data, state, metadata, key=None, stats=None,
-    ):
+        self,
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
+        data = element.data
         result = self._process(data)
-        return {**data, "output": result}, state, metadata
+        return element.replace(data={**data, "output": result})
 ```
 
 Key patterns:
@@ -167,6 +174,7 @@ Tests go in `tests/operators/<domain>/test_<module>.py`:
 import jax
 import jax.numpy as jnp
 import pytest
+from datarax.core.element_batch import Element
 from flax import nnx
 
 from diffbio.operators.<domain> import MyOperator, MyOperatorConfig
@@ -183,12 +191,12 @@ class TestMyOperator:
 
     def test_output_shape(self, operator: MyOperator) -> None:
         data = {"input": jnp.ones((10, 20))}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
         assert result["output"].shape == (10, 20)
 
     def test_differentiability(self, operator: MyOperator) -> None:
         def loss_fn(data):
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result["output"].sum()
 
         data = {"input": jnp.ones((10, 20))}
@@ -198,8 +206,8 @@ class TestMyOperator:
 
     def test_jit_compatible(self, operator: MyOperator) -> None:
         data = {"input": jnp.ones((10, 20))}
-        eager_result, _, _ = operator.apply(data, {}, None)
-        jit_result, _, _ = jax.jit(lambda d: operator.apply(d, {}, None))(data)
+        eager_result = operator.apply(Element(data)).data
+        jit_result = jax.jit(lambda d: operator.apply(Element(d)))(data).data
         assert jnp.allclose(eager_result["output"], jit_result["output"])
 ```
 

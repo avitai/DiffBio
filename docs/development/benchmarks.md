@@ -132,7 +132,7 @@ class MyBenchmark(DiffBioBenchmark):
             opt.update(operator, grads)
 
         # 4. Evaluate trained operator
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # 5. Compute metrics
         metrics = evaluate_my_domain(result, ground_truth)
@@ -142,9 +142,9 @@ class MyBenchmark(DiffBioBenchmark):
             "metrics": metrics,
             "operator": operator,
             "input_data": data,
-            "loss_fn": lambda m, d: jnp.sum(m.apply(d, {}, None)[0]["output"]),
+            "loss_fn": lambda m, d: jnp.sum(m.apply(Element(d)).data["output"]),
             "n_items": len(source),
-            "iterate_fn": lambda: operator.apply(data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(data)),
             "baselines": MY_BASELINES,
             "dataset_info": {"n_items": len(source)},
             "operator_name": "MyOperator",

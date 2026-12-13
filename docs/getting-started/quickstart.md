@@ -10,6 +10,7 @@ Let's compute a differentiable Smith-Waterman alignment:
 import jax.numpy as jnp
 from diffbio.operators.alignment import SmoothSmithWaterman, SmithWatermanConfig
 from diffbio.operators.alignment import create_dna_scoring_matrix
+from datarax.core.element_batch import Element
 
 # Create a scoring matrix for DNA sequences
 # A=0, C=1, G=2, T=3
@@ -35,7 +36,7 @@ seq2 = one_hot_dna(jnp.array([0, 1, 0, 3, 0, 1]))  # ACATAC
 
 # Perform alignment via the Datarax apply() interface
 data = {"seq1": seq1, "seq2": seq2}
-result, _, _ = aligner.apply(data, {}, None)
+result = aligner.apply(Element(data)).data
 
 print(f"Alignment score: {result['score']:.4f}")
 print(f"Alignment matrix shape: {result['alignment_matrix'].shape}")
@@ -48,13 +49,14 @@ The key feature of DiffBio is that all operations are differentiable:
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 # Define a loss function based on alignment score
 def alignment_loss(scoring_matrix, seq1, seq2):
     config = SmithWatermanConfig(temperature=1.0)
     aligner = SmoothSmithWaterman(config, scoring_matrix=scoring_matrix)
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     return -result["score"]  # Negative because we want to maximize
 
 # Compute gradients with respect to the scoring matrix
@@ -72,6 +74,7 @@ DiffBio operators implement the Datarax `OperatorModule` interface for batch pro
 ```python
 from diffbio.operators.alignment import SmoothSmithWaterman, SmithWatermanConfig
 from diffbio.operators.alignment import create_dna_scoring_matrix
+from datarax.core.element_batch import Element
 
 # Setup
 config = SmithWatermanConfig(temperature=1.0)
@@ -83,11 +86,9 @@ data = {
     "seq1": seq1,
     "seq2": seq2,
 }
-state = {}
-metadata = None
 
 # Apply operator
-result_data, state, metadata = aligner.apply(data, state, metadata)
+result_data = aligner.apply(Element(data)).data
 
 print(f"Score: {result_data['score']:.4f}")
 ```
@@ -98,6 +99,7 @@ Apply soft quality filtering to sequence data:
 
 ```python
 from diffbio.operators import DifferentiableQualityFilter, QualityFilterConfig
+from datarax.core.element_batch import Element
 
 # Create quality filter
 config = QualityFilterConfig(initial_threshold=20.0)  # Phred 20
@@ -110,7 +112,7 @@ data = {
 }
 
 # Apply filtering
-filtered_data, _, _ = filter_op.apply(data, {}, None)
+filtered_data = filter_op.apply(Element(data)).data
 
 # Low-quality positions are down-weighted
 print(f"Original sequence sum: {seq1.sum():.2f}")
@@ -123,6 +125,7 @@ Generate differentiable pileups from aligned reads:
 
 ```python
 from diffbio.operators.variant import DifferentiablePileup, PileupConfig
+from datarax.core.element_batch import Element
 
 # Configure pileup generator
 config = PileupConfig(
@@ -156,7 +159,7 @@ quality = jax.random.uniform(
 
 # Generate pileup
 data = {"reads": reads, "positions": positions, "quality": quality}
-result, _, _ = pileup_op.apply(data, {}, None)
+result = pileup_op.apply(Element(data)).data
 
 print(f"Pileup shape: {result['pileup'].shape}")  # (reference_length, 4)
 ```
@@ -174,18 +177,15 @@ from diffbio.operators import (
     DifferentiableQualityFilter, QualityFilterConfig,
 )
 from diffbio.operators.alignment import create_dna_scoring_matrix
+from datarax.core.element_batch import Element
 
 def pipeline(params, seq1, seq2, quality1, quality2):
     # Step 1: Quality filtering
     filter_config = QualityFilterConfig(initial_threshold=params['threshold'])
     filter_op = DifferentiableQualityFilter(filter_config)
 
-    filtered1, _, _ = filter_op.apply(
-        {"sequence": seq1, "quality_scores": quality1}, {}, None
-    )
-    filtered2, _, _ = filter_op.apply(
-        {"sequence": seq2, "quality_scores": quality2}, {}, None
-    )
+    filtered1 = filter_op.apply(Element({"sequence": seq1, "quality_scores": quality1})).data
+    filtered2 = filter_op.apply(Element({"sequence": seq2, "quality_scores": quality2})).data
 
     # Step 2: Alignment
     align_config = SmithWatermanConfig(temperature=params['temperature'])
@@ -195,7 +195,7 @@ def pipeline(params, seq1, seq2, quality1, quality2):
         "seq1": filtered1['sequence'],
         "seq2": filtered2['sequence'],
     }
-    result, _, _ = aligner.apply(align_data, {}, None)
+    result = aligner.apply(Element(align_data)).data
 
     return result["score"]
 

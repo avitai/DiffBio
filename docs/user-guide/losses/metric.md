@@ -31,9 +31,10 @@ value = auroc_loss(predictions, labels)  # ~1.0 for well-separated predictions
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def auroc_training_loss(model, data, labels):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     predictions = result["predictions"]
 
     # Maximize AUROC -> minimize negative AUROC
@@ -84,19 +85,20 @@ A typical workflow uses the differentiable variant for training and the exact va
 
 ```python
 from diffbio.losses.metric_losses import DifferentiableAUROC, ExactAUROC
+from datarax.core.element_batch import Element
 
 # Training
 train_auroc = DifferentiableAUROC(temperature=1.0)
 
 def train_loss(model, data, labels):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     return -train_auroc(result["scores"], labels)
 
 # Evaluation
 eval_auroc = ExactAUROC()
 
 def evaluate(model, data, labels):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     return eval_auroc(result["scores"], labels)
 ```
 

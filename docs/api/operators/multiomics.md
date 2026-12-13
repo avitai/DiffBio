@@ -87,6 +87,7 @@ Differentiable operators for multi-omics analysis including spatial transcriptom
 ```python
 from flax import nnx
 from diffbio.operators.multiomics import SpatialDeconvolution, SpatialDeconvolutionConfig
+from datarax.core.element_batch import Element
 
 config = SpatialDeconvolutionConfig(n_cell_types=10, n_genes=2000)
 deconv = SpatialDeconvolution(config, rngs=nnx.Rngs(42))
@@ -95,7 +96,7 @@ data = {
     "spatial_expression": spot_expression,     # (n_spots, n_genes)
     "reference_profiles": cell_type_profiles,  # (n_cell_types, n_genes)
 }
-result, _, _ = deconv.apply(data, {}, None)
+result = deconv.apply(Element(data)).data
 proportions = result["proportions"]
 ```
 
@@ -103,12 +104,13 @@ proportions = result["proportions"]
 
 ```python
 from diffbio.operators.multiomics import HiCContactAnalysis, HiCContactAnalysisConfig
+from datarax.core.element_batch import Element
 
 config = HiCContactAnalysisConfig(n_bins=1000, hidden_dim=64)
 hic_analysis = HiCContactAnalysis(config, rngs=nnx.Rngs(42))
 
 data = {"contact_matrix": hic_matrix}  # (n_bins, n_bins)
-result, _, _ = hic_analysis.apply(data, {}, None)
+result = hic_analysis.apply(Element(data)).data
 compartments = result["compartments"]
 tad_boundaries = result["tad_boundaries"]
 ```
@@ -122,6 +124,7 @@ from diffbio.operators.multiomics import (
     SpatialGeneDetectorConfig,
     create_spatial_gene_detector,
 )
+from datarax.core.element_batch import Element
 
 # Using config
 config = SpatialGeneDetectorConfig(
@@ -144,7 +147,7 @@ data = {
     "expression": expression,        # (n_spots, n_genes)
     "total_counts": total_counts,    # (n_spots,) optional
 }
-result, _, _ = detector.apply(data, {}, None)
+result = detector.apply(Element(data)).data
 
 # Get spatial gene results
 fsv = result["fsv"]                      # Fraction of Spatial Variance

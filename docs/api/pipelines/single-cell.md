@@ -35,6 +35,7 @@ End-to-end differentiable single-cell RNA-seq analysis pipeline with scVI-style 
 from diffbio.pipelines import create_single_cell_pipeline
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create pipeline
 pipeline = create_single_cell_pipeline(
@@ -56,7 +57,7 @@ data = {
 }
 
 # Run pipeline
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 clusters = jnp.argmax(result["cluster_assignments"], axis=-1)
 ```
 

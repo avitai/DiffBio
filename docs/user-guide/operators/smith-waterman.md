@@ -17,6 +17,7 @@ from diffbio.operators.alignment import (
     SmithWatermanConfig,
     create_dna_scoring_matrix,
 )
+from datarax.core.element_batch import Element
 
 # Create scoring matrix
 scoring = create_dna_scoring_matrix(match=2.0, mismatch=-1.0)
@@ -37,7 +38,7 @@ seq2 = jnp.eye(4)[jnp.array([0, 1, 0, 3])]  # ACAT
 
 # Perform alignment via the apply() interface
 data = {"seq1": seq1, "seq2": seq2}
-result, _, _ = aligner.apply(data, {}, None)
+result = aligner.apply(Element(data)).data
 print(f"Score: {result['score']:.2f}")
 ```
 
@@ -123,14 +124,15 @@ def align(
 #### apply()
 
 ```python
+import jax
+from typing import Any
+from datarax.core.element_batch import Element
 def apply(
     self,
-    data: PyTree,
-    state: PyTree,
-    metadata: dict | None,
+    element: Element,
     key: jax.Array | None = None,
-    stats: dict | None = None,
-) -> tuple[PyTree, PyTree, dict | None]:
+    stats: dict[str, Any] | None = None,
+) -> Element:
     """Apply alignment to sequence pair data (Datarax interface).
 
     Expected data keys:
@@ -204,13 +206,14 @@ print(aligner.gap_extend)       # nnx.Param
 import jax
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Define loss function
 def alignment_loss(aligner, seq_pairs, target_scores):
     total_loss = 0.0
     for (s1, s2), target in zip(seq_pairs, target_scores):
         data = {"seq1": s1, "seq2": s2}
-        result, _, _ = aligner.apply(data, {}, None)
+        result = aligner.apply(Element(data)).data
         total_loss += (result["score"] - target) ** 2
     return total_loss / len(seq_pairs)
 
@@ -247,6 +250,7 @@ Analyze which parameters affect alignment most:
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def score_fn(scoring_matrix, gap_open, gap_extend, temp, seq1, seq2):
     config = SmithWatermanConfig(
@@ -256,7 +260,7 @@ def score_fn(scoring_matrix, gap_open, gap_extend, temp, seq1, seq2):
     )
     aligner = SmoothSmithWaterman(config, scoring_matrix=scoring_matrix)
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     return result["score"]
 
 # Gradients w.r.t. all parameters
@@ -273,9 +277,10 @@ print(f"Temperature gradient: {grads[3]:.4f}")
 
 ```python
 import matplotlib.pyplot as plt
+from datarax.core.element_batch import Element
 
 data = {"seq1": seq1, "seq2": seq2}
-result, _, _ = aligner.apply(data, {}, None)
+result = aligner.apply(Element(data)).data
 
 plt.figure(figsize=(8, 6))
 plt.imshow(result["soft_alignment"], cmap='viridis')
@@ -291,12 +296,12 @@ plt.show()
 ```python
 # Using Datarax interface
 data = {"seq1": seq1, "seq2": seq2}
-result_data, state, metadata = aligner.apply(data, {}, None)
+result_data = aligner.apply(Element(data)).data
 
 # Using vmap for batches
 def align_pair(s1, s2):
     data = {"seq1": s1, "seq2": s2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     return result["score"]
 
 batch_align = jax.vmap(align_pair, in_axes=(0, 0))

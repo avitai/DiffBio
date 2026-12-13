@@ -43,6 +43,7 @@ Advanced differentiable alignment operators for multiple sequence alignment and 
 ```python
 from flax import nnx
 from diffbio.operators.alignment import SoftProgressiveMSA, SoftProgressiveMSAConfig
+from datarax.core.element_batch import Element
 
 config = SoftProgressiveMSAConfig(
     max_seq_length=100,
@@ -52,18 +53,19 @@ config = SoftProgressiveMSAConfig(
 msa = SoftProgressiveMSA(config, rngs=nnx.Rngs(42))
 
 data = {"sequences": sequences}  # (n_seqs, seq_len, alphabet_size)
-result, _, _ = msa.apply(data, {}, None)
+result = msa.apply(Element(data)).data
 ```
 
 ### Profile HMM Scoring
 
 ```python
 from diffbio.operators.alignment import ProfileHMMSearch, ProfileHMMConfig
+from datarax.core.element_batch import Element
 
 config = ProfileHMMConfig(profile_length=50, alphabet_size=4)
 hmm = ProfileHMMSearch(config, rngs=nnx.Rngs(42))
 
 data = {"sequence": sequence}
-result, _, _ = hmm.apply(data, {}, None)
+result = hmm.apply(Element(data)).data
 score = result["log_likelihood"]
 ```

@@ -18,6 +18,7 @@ The preprocessing pipeline combines:
 ```python
 from flax import nnx
 from diffbio.pipelines import PreprocessingPipeline, PreprocessingPipelineConfig
+from datarax.core.element_batch import Element
 
 # Configure pipeline
 config = PreprocessingPipelineConfig(
@@ -38,7 +39,7 @@ data = {
     "reads": read_sequences,    # (n_reads, read_length, 4)
     "quality": quality_scores,  # (n_reads, read_length)
 }
-result, state, metadata = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 # Get preprocessed data
 preprocessed = result["preprocessed_reads"]  # Cleaned reads
@@ -152,11 +153,12 @@ for position in read:
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def preprocessing_loss(pipeline, reads, quality, corrected_targets):
     """Train preprocessing pipeline end-to-end."""
     data = {"reads": reads, "quality": quality}
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
 
     # Reconstruction loss
     recon_loss = jnp.mean(
@@ -175,6 +177,7 @@ grads = nnx.grad(preprocessing_loss)(
 
 ```python
 import optax
+from datarax.core.element_batch import Element
 
 # Create optimizer
 optimizer = optax.adam(learning_rate=1e-3)
@@ -183,7 +186,7 @@ opt_state = optimizer.init(nnx.state(pipeline, nnx.Param))
 @jax.jit
 def train_step(pipeline, batch, opt_state):
     def loss_fn(pipe):
-        result, _, _ = pipe.apply(batch, {}, None)
+        result = pipe.apply(Element(batch)).data
         return jnp.mean((result["preprocessed_reads"] - batch["target"]) ** 2)
 
     loss, grads = nnx.value_and_grad(loss_fn)(pipeline)
@@ -226,6 +229,7 @@ Chain preprocessing with downstream analysis:
 
 ```python
 from diffbio.pipelines import PreprocessingPipeline, VariantCallingPipeline
+from datarax.core.element_batch import Element
 
 # Create pipelines
 preprocess = PreprocessingPipeline(preprocess_config, rngs=rngs)
@@ -234,7 +238,7 @@ variant_caller = VariantCallingPipeline(variant_config, rngs=rngs)
 # Chain execution
 def full_pipeline(data):
     # Preprocess
-    prep_result, _, _ = preprocess.apply(data, {}, None)
+    prep_result = preprocess.apply(Element(data)).data
 
     # Variant calling
     variant_data = {
@@ -242,7 +246,7 @@ def full_pipeline(data):
         "positions": data["positions"],
         "quality": data["quality"],
     }
-    var_result, _, _ = variant_caller.apply(variant_data, {}, None)
+    var_result = variant_caller.apply(Element(variant_data)).data
 
     return var_result
 
@@ -258,7 +262,7 @@ grads = jax.grad(lambda d: full_pipeline(d)["logits"].sum())(data)
 @jax.jit
 def process_batch(pipeline, reads, quality):
     data = {"reads": reads, "quality": quality}
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     return result["preprocessed_reads"], result["read_weights"]
 
 # Fast batch processing
@@ -276,10 +280,7 @@ chunk_size = 1000
 for i in range(0, len(reads), chunk_size):
     chunk_reads = reads[i:i+chunk_size]
     chunk_quality = quality[i:i+chunk_size]
-    result, _, _ = pipeline.apply(
-        {"reads": chunk_reads, "quality": chunk_quality},
-        {}, None
-    )
+    result = pipeline.apply(Element({"reads": chunk_reads, "quality": chunk_quality})).data
 ```
 
 ## Next Steps
