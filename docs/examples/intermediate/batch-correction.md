@@ -17,6 +17,7 @@ uv run python examples/singlecell/batch_correction.py
 
 ```python
 from diffbio.operators.singlecell import BatchCorrectionConfig, DifferentiableHarmony
+from datarax.core.element_batch import Element
 
 config_harmony = BatchCorrectionConfig(
     n_clusters=20, n_features=30, n_batches=2, n_iterations=10, theta=2.0,
@@ -24,7 +25,7 @@ config_harmony = BatchCorrectionConfig(
 harmony = DifferentiableHarmony(config_harmony, rngs=nnx.Rngs(0))
 
 data_harmony = {"embeddings": embeddings, "batch_labels": batch_labels}
-result_harmony, _, _ = harmony.apply(data_harmony, {}, None)
+result_harmony = harmony.apply(Element(data_harmony)).data
 corrected = result_harmony["corrected_embeddings"]
 ```
 

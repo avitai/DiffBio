@@ -24,6 +24,7 @@ CNN-based variant classification from pileup images.
 import jax
 from flax import nnx
 from diffbio.operators.variant import CNNVariantClassifier, CNNVariantClassifierConfig
+from datarax.core.element_batch import Element
 
 # Configure CNN classifier
 config = CNNVariantClassifierConfig(
@@ -44,7 +45,7 @@ classifier = CNNVariantClassifier(config, rngs=rngs)
 
 # Classify variants from pileup
 data = {"pileup_image": pileup}  # (batch, height, width, num_channels)
-result, state, metadata = classifier.apply(data, {}, None, jax.random.key(0))
+result = classifier.apply(Element(data), jax.random.key(0)).data
 
 # Get predictions
 logits = result["logits"]              # (n_positions, num_classes)
@@ -99,6 +100,7 @@ Copy number variation segmentation using attention-based changepoint detection.
 
 ```python
 from diffbio.operators.variant import DifferentiableCNVSegmentation, CNVSegmentationConfig
+from datarax.core.element_batch import Element
 
 # Configure CNV segmentation
 config = CNVSegmentationConfig(
@@ -116,7 +118,7 @@ cnv_seg = DifferentiableCNVSegmentation(config, rngs=rngs)
 data = {
     "coverage": coverage,        # (n_positions,) coverage signal
 }
-result, state, metadata = cnv_seg.apply(data, {}, None)
+result = cnv_seg.apply(Element(data)).data
 
 # Get segmentation
 boundary_probs = result["boundary_probs"]            # Soft boundary probabilities
@@ -162,6 +164,7 @@ soft sigmoid thresholds maintain gradient flow through the filtering step.
 
 ```python
 from diffbio.operators.variant import SoftVariantQualityFilter, VariantQualityFilterConfig
+from datarax.core.element_batch import Element
 
 # Configure GMM-based quality filter
 config = VariantQualityFilterConfig(
@@ -179,7 +182,7 @@ quality_filter = SoftVariantQualityFilter(config, rngs=rngs)
 data = {
     "variant_features": features,        # (n_variants, n_features)
 }
-result, state, metadata = quality_filter.apply(data, {}, None)
+result = quality_filter.apply(Element(data)).data
 
 # Get scored / soft-filtered variants
 quality_scores = result["quality_scores"]      # GMM-derived quality in [0, 1]
@@ -224,6 +227,7 @@ Extended CNV segmentation with multi-signal fusion, pyramidal smoothing (infercn
 
 ```python
 from diffbio.operators.variant import EnhancedCNVSegmentation, EnhancedCNVSegmentationConfig
+from datarax.core.element_batch import Element
 
 config = EnhancedCNVSegmentationConfig(
     max_segments=50,
@@ -241,7 +245,7 @@ data = {
     "baf_signal": baf,           # (n_positions,) B-allele frequency
     "snp_density": snp_density,  # (n_positions,)
 }
-result, state, metadata = enhanced_cnv.apply(data, {}, None)
+result = enhanced_cnv.apply(Element(data)).data
 
 copy_states = result["copy_number_posteriors"]   # (n_positions, n_copy_states)
 smoothed = result["smoothed_coverage"]           # (n_positions,)
@@ -279,6 +283,7 @@ from diffbio.operators.variant import (
     CellTypeAwareVariantClassifier,
     CellTypeAwareVariantClassifierConfig,
 )
+from datarax.core.element_batch import Element
 
 config = CellTypeAwareVariantClassifierConfig(
     n_classes=3,
@@ -295,7 +300,7 @@ data = {
     "pileup": pileup_batch,                   # (n, channels, width)
     "cell_type_assignments": assignments,      # (n, n_cell_types)
 }
-result, state, metadata = classifier.apply(data, {}, None)
+result = classifier.apply(Element(data)).data
 
 probs = result["variant_probabilities"]        # (n, n_classes)
 per_type = result["per_type_probabilities"]    # (n, n_cell_types, n_classes)
@@ -325,11 +330,12 @@ per_type = result["per_type_probabilities"]    # (n, n_cell_types, n_classes)
 ```python
 from flax import nnx
 import optax
+from datarax.core.element_batch import Element
 
 def variant_loss(classifier, pileups, labels):
     """Cross-entropy loss for variant classification."""
     data = {"pileup_tensor": pileups}
-    result, _, _ = classifier.apply(data, {}, None)
+    result = classifier.apply(Element(data)).data
 
     # Softmax cross-entropy
     loss = optax.softmax_cross_entropy_with_integer_labels(
@@ -347,7 +353,7 @@ grads = nnx.grad(variant_loss)(classifier, train_pileups, train_labels)
 def cnv_loss(cnv_model, log_ratios, true_segments):
     """Train CNV segmentation."""
     data = {"log_ratios": log_ratios, "positions": positions}
-    result, _, _ = cnv_model.apply(data, {}, None)
+    result = cnv_model.apply(Element(data)).data
 
     # Segment matching loss
     seg_loss = jnp.mean((result["copy_numbers"] - true_segments) ** 2)
@@ -374,6 +380,7 @@ def cnv_loss(cnv_model, log_ratios, true_segments):
 
 ```python
 from diffbio.pipelines import VariantCallingPipeline
+from datarax.core.element_batch import Element
 
 # Full variant calling pipeline
 pipeline = VariantCallingPipeline(config, rngs=rngs)
@@ -383,7 +390,7 @@ pipeline = VariantCallingPipeline(config, rngs=rngs)
 # 2. Pileup generation
 # 3. Variant classification (uses CNNVariantClassifier internally)
 
-result, _, _ = pipeline.apply(read_data, {}, None)
+result = pipeline.apply(Element(read_data)).data
 ```
 
 ## Next Steps

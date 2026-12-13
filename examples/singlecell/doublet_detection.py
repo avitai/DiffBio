@@ -44,6 +44,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -131,12 +132,7 @@ print(f"DoubletScorer created: {type(scorer).__name__}")
 key_scrub = jax.random.key(10)
 
 data_scrub = {"counts": counts}
-result_scrub, state_scrub, meta_scrub = scorer.apply(
-    data_scrub,
-    {},
-    None,
-    key=key_scrub,
-)
+result_scrub = scorer.apply(Element(data_scrub), key=key_scrub).data
 
 scores_scrub = result_scrub["doublet_scores"]
 preds_scrub = result_scrub["predicted_doublets"]
@@ -217,12 +213,7 @@ print(f"SoloDetector created: {type(detector).__name__}")
 key_solo = jax.random.key(20)
 
 data_solo = {"counts": counts}
-result_solo, state_solo, meta_solo = detector.apply(
-    data_solo,
-    {},
-    None,
-    key=key_solo,
-)
+result_solo = detector.apply(Element(data_solo), key=key_solo).data
 
 probs_solo = result_solo["doublet_probabilities"]
 labels_solo = result_solo["doublet_labels"]
@@ -308,7 +299,7 @@ print("=== Gradient Flow Verification ===\n")
 
 def loss_fn_scrub(input_data):
     """Scalar loss from Scrublet-style doublet scores."""
-    res, _, _ = scorer.apply(input_data, {}, None, key=key_scrub)
+    res = scorer.apply(Element(input_data), key=key_scrub).data
     return res["doublet_scores"].sum()
 
 
@@ -324,7 +315,7 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_scrub['counts'])))}")
 
 def loss_fn_solo(input_data):
     """Scalar loss from Solo-style doublet probabilities."""
-    res, _, _ = detector.apply(input_data, {}, None, key=key_solo)
+    res = detector.apply(Element(input_data), key=key_solo).data
     return res["doublet_probabilities"].sum()
 
 
@@ -343,8 +334,8 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_solo['counts'])))}")
 # JIT DoubletScorer
 print("=== JIT Compilation ===\n")
 
-jit_scrub = jax.jit(lambda d: scorer.apply(d, {}, None, key=key_scrub))
-result_jit_scrub, _, _ = jit_scrub(data_scrub)
+jit_scrub = jax.jit(lambda d: scorer.apply(Element(d), key=key_scrub))
+result_jit_scrub = jit_scrub(data_scrub).data
 match_scrub = jnp.allclose(
     result_scrub["doublet_scores"],
     result_jit_scrub["doublet_scores"],
@@ -354,8 +345,8 @@ print(f"DoubletScorer JIT matches eager: {bool(match_scrub)}")
 
 # %%
 # JIT SoloDetector
-jit_solo = jax.jit(lambda d: detector.apply(d, {}, None, key=key_solo))
-result_jit_solo, _, _ = jit_solo(data_solo)
+jit_solo = jax.jit(lambda d: detector.apply(Element(d), key=key_solo))
+result_jit_solo = jit_solo(data_solo).data
 match_solo = jnp.allclose(
     result_solo["doublet_probabilities"],
     result_jit_solo["doublet_probabilities"],
@@ -389,7 +380,7 @@ for ratio in ratio_values:
     )
     sc = DifferentiableDoubletScorer(cfg, rngs=nnx.Rngs(0))
     rp = jax.random.key(10)
-    res, _, _ = sc.apply({"counts": counts}, {}, None, key=rp)
+    res = sc.apply(Element({"counts": counts}), key=rp).data
     scores = res["doublet_scores"]
 
     s_mean = float(scores[:n_singlets].mean())
@@ -430,7 +421,7 @@ for n_pca in [5, 10, 20, 30]:
     )
     sc = DifferentiableDoubletScorer(cfg, rngs=nnx.Rngs(0))
     rp = jax.random.key(10)
-    res, _, _ = sc.apply({"counts": counts}, {}, None, key=rp)
+    res = sc.apply(Element({"counts": counts}), key=rp).data
     scores = res["doublet_scores"]
 
     s_mean = float(scores[:n_singlets].mean())

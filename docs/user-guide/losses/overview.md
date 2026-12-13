@@ -60,12 +60,13 @@ loss = nb_loss(
 ```python
 from flax import nnx
 from diffbio.losses import BatchMixingLoss
+from datarax.core.element_batch import Element
 
 batch_loss = BatchMixingLoss(n_neighbors=15, temperature=1.0)
 
 def train_step(model, data):
     def loss_fn(m):
-        result, _, _ = m.apply(data, {}, None)
+        result = m.apply(Element(data)).data
         return batch_loss(result["embeddings"], data["batch_ids"])
 
     loss, grads = nnx.value_and_grad(loss_fn)(model)
@@ -79,12 +80,13 @@ from diffbio.losses import (
     BatchMixingLoss,
     ClusteringCompactnessLoss,
 )
+from datarax.core.element_batch import Element
 
 batch_loss = BatchMixingLoss()
 cluster_loss = ClusteringCompactnessLoss()
 
 def combined_loss(model, data):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     # Batch mixing (maximize, so negate)
     l_batch = -batch_loss(result["embeddings"], data["batch_ids"])
@@ -125,13 +127,13 @@ All losses are designed for:
 
 ```python
 # Gradient computation
-loss_fn = lambda model: loss(model.apply(data, {}, None)[0])
+loss_fn = lambda model: loss(model.apply(Element(data)).data)
 grads = jax.grad(loss_fn)(model)
 
 # JIT compilation
 @jax.jit
 def compute_loss(model, data):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     return loss(result)
 ```
 

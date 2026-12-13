@@ -200,6 +200,7 @@ Genomics sources output one-hot encoded sequences compatible with DiffBio operat
 ```python
 from diffbio.sources import FastaSource, FastaSourceConfig
 from diffbio.operators.alignment import SmoothSmithWaterman, SmithWatermanConfig
+from datarax.core.element_batch import Element
 
 # Load sequences
 fasta = FastaSource(FastaSourceConfig(file_path=Path("genome.fasta")))
@@ -208,11 +209,7 @@ seq2 = fasta.get_by_name("seq2").data["sequence"]
 
 # Align with differentiable Smith-Waterman
 aligner = SmoothSmithWaterman(SmithWatermanConfig())
-result, _, _ = aligner.apply(
-    {"query": seq1, "reference": seq2},
-    {},
-    None,
-)
+result = aligner.apply(Element({"query": seq1, "reference": seq2})).data
 score = result["score"]
 ```
 
@@ -300,11 +297,12 @@ from diffbio.sources.anndata_interop import from_anndata
 
 # Convert AnnData to DiffBio data dict
 import scanpy as sc
+from datarax.core.element_batch import Element
 adata = sc.read_h5ad("data.h5ad")
 data_dict = from_anndata(adata)
 
 # Use with DiffBio operators
-result, _, _ = operator.apply({"counts": data_dict["counts"]}, {}, None)
+result = operator.apply(Element({"counts": data_dict["counts"]})).data
 ```
 
 ### Integration with Single-Cell Operators
@@ -312,6 +310,7 @@ result, _, _ = operator.apply({"counts": data_dict["counts"]}, {}, None)
 ```python
 from diffbio.sources import AnnDataSource, AnnDataSourceConfig
 from diffbio.operators.singlecell import SoftKMeansClustering, SoftClusteringConfig
+from datarax.core.element_batch import Element
 
 # Load data
 source = AnnDataSource(AnnDataSourceConfig(file_path="pbmc3k.h5ad"))
@@ -322,7 +321,7 @@ clustering = SoftKMeansClustering(
     SoftClusteringConfig(n_clusters=10, n_features=data["counts"].shape[1]),
     rngs=nnx.Rngs(42),
 )
-result, _, _ = clustering.apply({"embeddings": data["counts"]}, {}, None)
+result = clustering.apply(Element({"embeddings": data["counts"]})).data
 ```
 
 ### Installation

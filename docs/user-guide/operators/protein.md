@@ -59,6 +59,7 @@ from diffbio.operators.protein import (
     SecondaryStructureConfig,
     create_secondary_structure_predictor,
 )
+from datarax.core.element_batch import Element
 
 # Create operator
 predictor = create_secondary_structure_predictor(
@@ -74,7 +75,7 @@ coords = jax.random.uniform(jax.random.PRNGKey(0), (1, n_residues, 4, 3)) * 10
 
 # Apply operator
 data = {"coordinates": coords}
-result, state, metadata = predictor.apply(data, {}, None)
+result = predictor.apply(Element(data)).data
 
 # Get results
 ss_probs = result["ss_onehot"]     # (1, 50, 3) - soft probabilities
@@ -143,6 +144,7 @@ This smooth transformation enables gradient flow through secondary structure pre
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 predictor = create_secondary_structure_predictor()
 optimizer = optax.adam(1e-3)
@@ -151,7 +153,7 @@ opt_state = optimizer.init(nnx.state(predictor, nnx.Param))
 def loss_fn(model, coords, target_ss):
     """Cross-entropy loss for SS prediction."""
     data = {"coordinates": coords}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     log_probs = jnp.log(result["ss_onehot"] + 1e-10)
     return -jnp.mean(jnp.sum(target_ss * log_probs, axis=-1))
 
@@ -167,8 +169,9 @@ def train_step(model, opt_state, coords, target_ss):
 ### Accessing the H-bond Map
 
 ```python
+from datarax.core.element_batch import Element
 # Get continuous H-bond matrix for analysis
-result, _, _ = predictor.apply({"coordinates": coords}, {}, None)
+result = predictor.apply(Element({"coordinates": coords})).data
 hbond_map = result["hbond_map"]  # (batch, length, length)
 
 # Find strong H-bonds (threshold at 0.5 matches original DSSP)

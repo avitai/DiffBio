@@ -103,6 +103,7 @@ from diffbio.operators.molecular_dynamics import (
 )
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create Lennard-Jones force field
 force_field = create_force_field(
@@ -118,7 +119,7 @@ positions = jax.random.uniform(
 )
 
 # Compute energy and forces
-result, _, _ = force_field.apply({"positions": positions}, {}, None)
+result = force_field.apply(Element({"positions": positions})).data
 energy = result["energy"]  # scalar
 forces = result["forces"]  # (20, 3)
 ```
@@ -128,6 +129,7 @@ forces = result["forces"]  # (20, 3)
 ```python
 from diffbio.operators.molecular_dynamics import create_verlet_integrator
 import jax
+from datarax.core.element_batch import Element
 
 # Create integrator
 integrator = create_verlet_integrator(
@@ -143,9 +145,7 @@ positions = jax.random.uniform(key1, (20, 3), minval=2, maxval=8.0)
 velocities = jax.random.normal(key2, (20, 3)) * 0.1
 
 # Run simulation
-result, _, _ = integrator.apply(
-    {"positions": positions, "velocities": velocities}, {}, None
-)
+result = integrator.apply(Element({"positions": positions, "velocities": velocities})).data
 trajectory = result["trajectory"]  # (1001, 20, 3)
 ```
 
@@ -159,6 +159,7 @@ from diffbio.operators.molecular_dynamics import (
     MDIntegratorConfig,
 )
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Force field with custom config
 ff_config = ForceFieldConfig(
@@ -181,13 +182,14 @@ int_config = MDIntegratorConfig(
 )
 integrator = MDIntegratorOperator(int_config, rngs=nnx.Rngs(42))
 # A Langevin step draws its random forces from the record's key
-result, _, _ = integrator.apply(data, {}, None, key=jax.random.key(0))
+result = integrator.apply(Element(data), key=jax.random.key(0)).data
 ```
 
 ### Batched Processing
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 # Batch of configurations
 batch_size = 8
@@ -202,7 +204,7 @@ positions = jax.random.uniform(
 )
 
 # Force field handles batched input
-result, _, _ = force_field.apply({"positions": positions}, {}, None)
+result = force_field.apply(Element({"positions": positions})).data
 energies = result["energy"]  # (8,)
 forces = result["forces"]    # (8, 20, 3)
 ```
@@ -212,11 +214,12 @@ forces = result["forces"]    # (8, 20, 3)
 ```python
 import jax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 force_field = create_force_field(box_size=10.0)
 
 def loss_fn(positions):
-    result, _, _ = force_field.apply({"positions": positions}, {}, None)
+    result = force_field.apply(Element({"positions": positions})).data
     return result["energy"]
 
 # Compute gradients w.r.t. positions

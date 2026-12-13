@@ -46,6 +46,7 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -117,7 +118,7 @@ operator = SoftKMeansClustering(config, rngs=nnx.Rngs(42))
 
 # Initial cluster assignments before training
 data = {"embeddings": embeddings}
-result, _, _ = operator.apply(data, {}, None)
+result = operator.apply(Element(data)).data
 initial_labels = result["cluster_labels"]
 print(f"Initial assignment distribution: {jnp.bincount(initial_labels, length=3).tolist()}")
 
@@ -149,7 +150,7 @@ def train_step(params, other, opt_state, input_data):
 
     def loss_fn(params):
         model = nnx.merge(graphdef, params, other)
-        result, _, _ = model.apply(input_data, {}, None)
+        result = model.apply(Element(input_data)).data
         assignments = result["cluster_assignments"]  # (n_cells, n_clusters)
         centroids = result["centroids"]  # (n_clusters, n_features)
 
@@ -197,7 +198,7 @@ plt.show()
 # label-to-cluster mapping.
 
 # %%
-result, _, _ = operator.apply(data, {}, None)
+result = operator.apply(Element(data)).data
 learned_labels = result["cluster_labels"]
 
 # Compute best-match accuracy (handle label permutation)
@@ -253,7 +254,7 @@ plt.show()
 # %%
 def loss_fn(input_data):
     """Within-cluster dispersion loss from soft assignments and centroids."""
-    result, _, _ = operator.apply(input_data, {}, None)
+    result = operator.apply(Element(input_data)).data
     assignments = result["cluster_assignments"]
     centroids = result["centroids"]
     emb = input_data["embeddings"]
@@ -275,8 +276,8 @@ print(f"Gradient is finite: {bool(jnp.all(jnp.isfinite(grad_embeddings)))}")
 # Verify that the trained operator produces identical results under JIT.
 
 # %%
-jit_apply = jax.jit(lambda d: operator.apply(d, {}, None))
-result_jit, _, _ = jit_apply(data)
+jit_apply = jax.jit(lambda d: operator.apply(Element(d)))
+result_jit = jit_apply(data).data
 
 assignments_match = jnp.allclose(
     result["cluster_assignments"],
@@ -302,7 +303,7 @@ for temp in temperatures:
         temperature=temp,
     )
     temp_op = SoftKMeansClustering(temp_config, rngs=nnx.Rngs(42))
-    temp_result, _, _ = temp_op.apply(data, {}, None)
+    temp_result = temp_op.apply(Element(data)).data
     max_prob = temp_result["cluster_assignments"].max(axis=-1).mean()
     print(f"  T={temp:.1f}: {float(max_prob):.4f}")
 

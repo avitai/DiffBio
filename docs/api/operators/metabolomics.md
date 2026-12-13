@@ -48,6 +48,7 @@ from diffbio.operators.metabolomics import (
     create_spectral_similarity,
     bin_spectrum,
 )
+from datarax.core.element_batch import Element
 
 # Using config
 config = SpectralSimilarityConfig(
@@ -62,7 +63,7 @@ operator = create_spectral_similarity(n_bins=1000)
 
 # Compute embeddings
 spectra = jax.random.uniform(jax.random.PRNGKey(0), (100, 1000))
-result, _, _ = operator.apply({"spectra": spectra}, {}, None)
+result = operator.apply(Element({"spectra": spectra})).data
 embeddings = result["embeddings"]  # (100, 200)
 ```
 
@@ -74,7 +75,7 @@ spectra_a = jax.random.uniform(jax.random.PRNGKey(0), (50, 1000))
 spectra_b = jax.random.uniform(jax.random.PRNGKey(1), (50, 1000))
 
 data = {"spectra_a": spectra_a, "spectra_b": spectra_b}
-result, _, _ = operator.apply(data, {}, None)
+result = operator.apply(Element(data)).data
 
 similarity = result["similarity_scores"]  # (50,) in [-1, 1]
 ```

@@ -45,6 +45,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -151,7 +152,7 @@ data_domain = {
     "counts": counts,
     "spatial_coords": spatial_coords,
 }
-result_domain, state_d, meta_d = domain_op.apply(data_domain, {}, None)
+result_domain = domain_op.apply(Element(data_domain)).data
 
 assignments = result_domain["domain_assignments"]
 embeddings = result_domain["spatial_embeddings"]
@@ -257,7 +258,7 @@ data_paste = {
     "slice1_coords": spatial_coords,
     "slice2_coords": coords_slice2,
 }
-result_paste, state_p, meta_p = paste_op.apply(data_paste, {}, None)
+result_paste = paste_op.apply(Element(data_paste)).data
 
 transport_plan = result_paste["transport_plan"]
 aligned_coords = result_paste["aligned_coords"]
@@ -305,7 +306,7 @@ print("=== Gradient Flow Verification ===\n")
 
 def loss_fn_domain(input_data):
     """Scalar loss from spatial domain assignments."""
-    res, _, _ = domain_op.apply(input_data, {}, None)
+    res = domain_op.apply(Element(input_data)).data
     return res["domain_assignments"].sum()
 
 
@@ -321,7 +322,7 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_domain['counts'])))}")
 
 def loss_fn_paste(input_data):
     """Scalar loss from PASTE alignment transport plan."""
-    res, _, _ = paste_op.apply(input_data, {}, None)
+    res = paste_op.apply(Element(input_data)).data
     return res["transport_plan"].sum()
 
 
@@ -341,8 +342,8 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_paste['slice1_counts'])))}")
 print("=== JIT Compilation ===\n")
 
 # SpatialDomain JIT
-jit_domain = jax.jit(lambda d: domain_op.apply(d, {}, None))
-result_jit_d, _, _ = jit_domain(data_domain)
+jit_domain = jax.jit(lambda d: domain_op.apply(Element(d)))
+result_jit_d = jit_domain(data_domain).data
 match_d = jnp.allclose(
     result_domain["domain_assignments"],
     result_jit_d["domain_assignments"],
@@ -352,8 +353,8 @@ print(f"SpatialDomain JIT matches eager: {bool(match_d)}")
 
 # %%
 # PASTE JIT
-jit_paste = jax.jit(lambda d: paste_op.apply(d, {}, None))
-result_jit_p, _, _ = jit_paste(data_paste)
+jit_paste = jax.jit(lambda d: paste_op.apply(Element(d)))
+result_jit_p = jit_paste(data_paste).data
 match_p = jnp.allclose(
     result_paste["transport_plan"],
     result_jit_p["transport_plan"],
@@ -386,7 +387,7 @@ for alpha_val in alpha_values:
         n_neighbors=8,
     )
     op = DifferentiableSpatialDomain(cfg, rngs=nnx.Rngs(0))
-    res, _, _ = op.apply(data_domain, {}, None)
+    res = op.apply(Element(data_domain)).data
     pred = jnp.argmax(res["domain_assignments"], axis=-1)
 
     # Compute coherence
@@ -425,7 +426,7 @@ for paste_alpha in [0.0, 0.1, 0.3, 0.5, 0.9]:
         sinkhorn_iters=50,
     )
     op = DifferentiablePASTEAlignment(cfg, rngs=nnx.Rngs(1))
-    res, _, _ = op.apply(data_paste, {}, None)
+    res = op.apply(Element(data_paste)).data
     aligned = res["aligned_coords"]
     err = float(jnp.sqrt(jnp.sum((aligned - spatial_coords) ** 2, axis=1)).mean())
     plan_max = float(res["transport_plan"].max())

@@ -17,6 +17,7 @@ uv run python examples/singlecell/grn_inference.py
 
 ```python
 from diffbio.operators.singlecell import DifferentiableGRN, GRNInferenceConfig
+from datarax.core.element_batch import Element
 
 config_grn = GRNInferenceConfig(
     n_tfs=5, n_genes=20, hidden_dim=16, num_heads=4,
@@ -25,7 +26,7 @@ config_grn = GRNInferenceConfig(
 grn_op = DifferentiableGRN(config_grn, rngs=nnx.Rngs(0))
 
 data_grn = {"counts": counts, "tf_indices": tf_indices}
-result_grn, _, _ = grn_op.apply(data_grn, {}, None)
+result_grn = grn_op.apply(Element(data_grn)).data
 grn_matrix = result_grn["grn_matrix"]
 ```
 

@@ -17,6 +17,7 @@ uv run python examples/singlecell/spatial_analysis.py
 
 ```python
 from diffbio.operators.singlecell import DifferentiableSpatialDomain, SpatialDomainConfig
+from datarax.core.element_batch import Element
 
 config_domain = SpatialDomainConfig(
     n_genes=30, hidden_dim=32, num_heads=4, n_domains=3, alpha=0.8, n_neighbors=8,
@@ -24,7 +25,7 @@ config_domain = SpatialDomainConfig(
 domain_op = DifferentiableSpatialDomain(config_domain, rngs=nnx.Rngs(0))
 
 data_domain = {"counts": counts, "spatial_coords": spatial_coords}
-result_domain, _, _ = domain_op.apply(data_domain, {}, None)
+result_domain = domain_op.apply(Element(data_domain)).data
 assignments = result_domain["domain_assignments"]
 ```
 

@@ -22,6 +22,7 @@ from diffbio.pipelines import (
     DifferentialExpressionPipeline,
     DEPipelineConfig,
 )
+from datarax.core.element_batch import Element
 
 # Configure pipeline
 config = DEPipelineConfig(
@@ -39,7 +40,7 @@ data = {
     "counts": count_matrix,      # (n_samples, n_genes)
     "design": design_matrix,     # (n_samples, n_conditions)
 }
-result, state, metadata = de_pipeline.apply(data, {}, None)
+result = de_pipeline.apply(Element(data)).data
 
 # Get results
 log2fc = result["log_fold_change"]       # (n_genes,)
@@ -166,13 +167,14 @@ The pipeline returns a dictionary with:
 
 ```python
 from diffbio.losses.statistical_losses import NegativeBinomialLoss
+from datarax.core.element_batch import Element
 
 nb_loss = NegativeBinomialLoss()
 
 def de_loss(pipeline, counts, design, known_de_genes):
     """Train DE pipeline with known DE genes."""
     data = {"counts": counts, "design": design}
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
 
     # Likelihood loss (NB GLM dispersion is held inside the pipeline module)
     dispersion = jnp.exp(pipeline.nb_glm.log_dispersion[...])
@@ -198,6 +200,7 @@ def de_loss(pipeline, counts, design, known_de_genes):
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Create optimizer
 optimizer = optax.adam(learning_rate=1e-3)
@@ -207,7 +210,7 @@ opt_state = optimizer.init(nnx.state(de_pipeline, nnx.Param))
 def train_step(pipeline, counts, design, opt_state):
     def loss_fn(pipe):
         data = {"counts": counts, "design": design}
-        result, _, _ = pipe.apply(data, {}, None)
+        result = pipe.apply(Element(data)).data
         dispersion = jnp.exp(pipe.nb_glm.log_dispersion[...])
         return nb_loss(counts, result["predicted_mean"], dispersion)
 

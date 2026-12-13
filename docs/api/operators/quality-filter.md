@@ -26,6 +26,7 @@ Differentiable quality filter for sequence preprocessing.
 ```python
 import jax.numpy as jnp
 from diffbio.operators import DifferentiableQualityFilter, QualityFilterConfig
+from datarax.core.element_batch import Element
 
 # Configure
 config = QualityFilterConfig(initial_threshold=20.0)
@@ -37,7 +38,7 @@ quality = jnp.array([30.0, 25.0, 10.0, 35.0, 15.0, 28.0])
 
 # Apply filter
 data = {"sequence": sequence, "quality_scores": quality}
-result, _, _ = filter_op.apply(data, {}, None)
+result = filter_op.apply(Element(data)).data
 
 print(f"Original sum: {sequence.sum():.2f}")
 print(f"Filtered sum: {result['sequence'].sum():.2f}")
@@ -58,10 +59,11 @@ filter_op.threshold[...] = 25.0
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def filter_loss(filter_op, sequence, quality):
     data = {"sequence": sequence, "quality_scores": quality}
-    result, _, _ = filter_op.apply(data, {}, None)
+    result = filter_op.apply(Element(data)).data
     return result["sequence"].sum()
 
 # Gradient w.r.t. threshold

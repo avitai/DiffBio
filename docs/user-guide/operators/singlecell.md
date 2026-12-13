@@ -73,6 +73,7 @@ Differentiable k-means clustering with soft assignments and learnable centroids.
 ```python
 from flax import nnx
 from diffbio.operators.singlecell import SoftKMeansClustering, SoftClusteringConfig
+from datarax.core.element_batch import Element
 
 # Configure clustering
 config = SoftClusteringConfig(
@@ -87,7 +88,7 @@ clustering = SoftKMeansClustering(config, rngs=rngs)
 
 # Apply to cell embeddings
 data = {"embeddings": cell_embeddings}  # (n_cells, n_features)
-result, state, metadata = clustering.apply(data, {}, None)
+result = clustering.apply(Element(data)).data
 
 # Get results
 assignments = result["cluster_assignments"]   # Soft assignments (n_cells, n_clusters)
@@ -119,6 +120,7 @@ Harmony-style batch correction for integrating multiple single-cell datasets.
 
 ```python
 from diffbio.operators.singlecell import DifferentiableHarmony, BatchCorrectionConfig
+from datarax.core.element_batch import Element
 
 # Configure Harmony
 config = BatchCorrectionConfig(
@@ -138,7 +140,7 @@ data = {
     "features": cell_embeddings,  # (n_cells, n_features)
     "batch_ids": batch_labels,    # (n_cells,)
 }
-result, state, metadata = harmony.apply(data, {}, None)
+result = harmony.apply(Element(data)).data
 
 # Get corrected embeddings
 corrected = result["corrected_features"]
@@ -162,6 +164,7 @@ RNA velocity estimation using neural ODEs for modeling splicing dynamics.
 
 ```python
 from diffbio.operators.singlecell import DifferentiableVelocity, VelocityConfig
+from datarax.core.element_batch import Element
 
 # Configure velocity estimator
 config = VelocityConfig(
@@ -180,7 +183,7 @@ data = {
     "spliced": spliced_counts,     # (n_cells, n_genes)
     "unspliced": unspliced_counts, # (n_cells, n_genes)
 }
-result, state, metadata = velocity.apply(data, {}, None)
+result = velocity.apply(Element(data)).data
 
 # Get velocity vectors
 velocities = result["velocity"]          # Gene velocity (n_cells, n_genes)
@@ -213,6 +216,7 @@ VAE-based ambient RNA removal for cleaning droplet-based scRNA-seq data.
 
 ```python
 from diffbio.operators.singlecell import DifferentiableAmbientRemoval, AmbientRemovalConfig
+from datarax.core.element_batch import Element
 
 # Configure ambient removal
 config = AmbientRemovalConfig(
@@ -230,7 +234,7 @@ data = {
     "counts": raw_counts,           # (n_cells, n_genes)
     "ambient_profile": ambient,     # (n_genes,) estimated from empty droplets
 }
-result, state, metadata = ambient_removal.apply(data, {}, None)
+result = ambient_removal.apply(Element(data)).data
 
 # Get decontaminated counts
 clean_counts = result["decontaminated"]
@@ -253,6 +257,7 @@ MAGIC-style diffusion imputation that constructs a cell-cell affinity graph usin
 
 ```python
 from diffbio.operators.singlecell import DifferentiableDiffusionImputer, DiffusionImputerConfig
+from datarax.core.element_batch import Element
 
 config = DiffusionImputerConfig(
     n_neighbors=5,
@@ -263,7 +268,7 @@ config = DiffusionImputerConfig(
 
 imputer = DifferentiableDiffusionImputer(config)
 data = {"counts": raw_counts}  # (n_cells, n_genes)
-result, state, metadata = imputer.apply(data, {}, None)
+result = imputer.apply(Element(data)).data
 
 imputed = result["imputed_counts"]        # (n_cells, n_genes)
 diffusion_op = result["diffusion_operator"]  # M^t matrix
@@ -298,6 +303,7 @@ Transformer-based gene denoiser that treats genes as tokens. Randomly masks a fr
 from diffbio.operators.singlecell import (
     DifferentiableTransformerDenoiser, TransformerDenoiserConfig,
 )
+from datarax.core.element_batch import Element
 
 config = TransformerDenoiserConfig(
     n_genes=2000,
@@ -312,7 +318,7 @@ denoiser = DifferentiableTransformerDenoiser(
 )
 rp = jax.random.key(0)
 data = {"counts": counts, "gene_ids": jnp.arange(2000)}
-result, state, metadata = denoiser.apply(data, {}, None, key=rp)
+result = denoiser.apply(Element(data), key=rp).data
 
 imputed = result["imputed_counts"]  # (n_cells, n_genes)
 mask = result["mask"]               # (n_genes,)
@@ -345,6 +351,7 @@ Diffusion-map pseudotime ordering via accumulated Markov matrix powers. Pseudoti
 
 ```python
 from diffbio.operators.singlecell import DifferentiablePseudotime, PseudotimeConfig
+from datarax.core.element_batch import Element
 
 config = PseudotimeConfig(
     n_neighbors=15,
@@ -354,7 +361,7 @@ config = PseudotimeConfig(
 
 pseudotime_op = DifferentiablePseudotime(config)
 data = {"embeddings": cell_embeddings}  # (n_cells, n_features)
-result, state, metadata = pseudotime_op.apply(data, {}, None)
+result = pseudotime_op.apply(Element(data)).data
 
 pseudotime = result["pseudotime"]                 # (n_cells,)
 dc = result["diffusion_components"]               # (n_cells, n_components)
@@ -385,6 +392,7 @@ Absorption-based fate estimation given a Markov transition matrix and terminal s
 
 ```python
 from diffbio.operators.singlecell import DifferentiableFateProbability, FateProbabilityConfig
+from datarax.core.element_batch import Element
 
 config = FateProbabilityConfig(n_macrostates=2)
 
@@ -393,7 +401,7 @@ data = {
     "transition_matrix": transition_matrix,     # (n_cells, n_cells)
     "terminal_states": jnp.array([48, 49]),     # terminal state indices
 }
-result, state, metadata = fate_op.apply(data, {}, None)
+result = fate_op.apply(Element(data)).data
 
 fate_probs = result["fate_probabilities"]  # (n_cells, n_terminal)
 macrostates = result["macrostates"]        # (n_cells,) argmax assignments
@@ -419,6 +427,7 @@ Waddington-OT-style trajectory inference using entropy-regularised optimal trans
 from flax import nnx
 
 from diffbio.operators.singlecell import DifferentiableOTTrajectory, OTTrajectoryConfig
+from datarax.core.element_batch import Element
 
 config = OTTrajectoryConfig(
     n_genes=200,
@@ -432,7 +441,7 @@ data = {
     "counts_t1": counts_day0,  # (n1, n_genes)
     "counts_t2": counts_day2,  # (n2, n_genes)
 }
-result, state, metadata = ot_op.apply(data, {}, None)
+result = ot_op.apply(Element(data)).data
 
 transport_plan = result["transport_plan"]         # (n1, n2)
 growth_rates = result["growth_rates"]             # (n1,)
@@ -464,6 +473,7 @@ Cell type annotation operator supporting three modes: **celltypist** (logistic c
 
 ```python
 from diffbio.operators.singlecell import DifferentiableCellAnnotator, CellAnnotatorConfig
+from datarax.core.element_batch import Element
 
 config = CellAnnotatorConfig(
     annotation_mode="celltypist",  # or "cellassign", "scanvi"
@@ -474,7 +484,7 @@ config = CellAnnotatorConfig(
 
 annotator = DifferentiableCellAnnotator(config, rngs=nnx.Rngs(42))
 data = {"counts": counts}  # (n_cells, n_genes)
-result, state, metadata = annotator.apply(data, {}, None)
+result = annotator.apply(Element(data)).data
 
 probs = result["cell_type_probabilities"]  # (n_cells, n_cell_types)
 labels = result["cell_type_labels"]        # (n_cells,) argmax
@@ -506,6 +516,7 @@ Scrublet-style doublet detection. Generates synthetic doublets by summing random
 
 ```python
 from diffbio.operators.singlecell import DifferentiableDoubletScorer, DoubletScorerConfig
+from datarax.core.element_batch import Element
 
 config = DoubletScorerConfig(
     n_neighbors=30,
@@ -517,7 +528,7 @@ config = DoubletScorerConfig(
 
 scorer = DifferentiableDoubletScorer(config, rngs=nnx.Rngs(0))
 rp = jax.random.key(0)
-result, state, metadata = scorer.apply({"counts": counts}, {}, None, key=rp)
+result = scorer.apply(Element({"counts": counts}), key=rp).data
 
 doublet_scores = result["doublet_scores"]         # (n_cells,)
 predicted_doublets = result["predicted_doublets"]  # (n_cells,) soft [0, 1]
@@ -542,6 +553,7 @@ Solo-style VAE doublet detector. Encodes cells through a VAE, generates syntheti
 
 ```python
 from diffbio.operators.singlecell import DifferentiableSoloDetector, SoloDetectorConfig
+from datarax.core.element_batch import Element
 
 config = SoloDetectorConfig(
     n_genes=2000,
@@ -552,7 +564,7 @@ config = SoloDetectorConfig(
 
 detector = DifferentiableSoloDetector(config, rngs=nnx.Rngs(42))
 rp = jax.random.key(0)
-result, state, metadata = detector.apply({"counts": counts}, {}, None, key=rp)
+result = detector.apply(Element({"counts": counts}), key=rp).data
 
 doublet_probs = result["doublet_probabilities"]  # (n_cells,)
 latent = result["latent"]                        # (n_cells, latent_dim)
@@ -578,6 +590,7 @@ Autoencoder batch correction with Maximum Mean Discrepancy (MMD) regularisation.
 from diffbio.operators.singlecell import (
     DifferentiableMMDBatchCorrection, MMDBatchCorrectionConfig,
 )
+from datarax.core.element_batch import Element
 
 config = MMDBatchCorrectionConfig(
     n_genes=2000,
@@ -588,7 +601,7 @@ config = MMDBatchCorrectionConfig(
 
 mmd_op = DifferentiableMMDBatchCorrection(config, rngs=nnx.Rngs(0))
 data = {"expression": expression, "batch_labels": batch_labels}
-result, state, metadata = mmd_op.apply(data, {}, None)
+result = mmd_op.apply(Element(data)).data
 
 corrected = result["corrected_expression"]   # (n_cells, n_genes)
 latent = result["latent"]                    # (n_cells, latent_dim)
@@ -616,6 +629,7 @@ Adversarial autoencoder batch correction with Wasserstein GAN loss. A discrimina
 from diffbio.operators.singlecell import (
     DifferentiableWGANBatchCorrection, WGANBatchCorrectionConfig,
 )
+from datarax.core.element_batch import Element
 
 config = WGANBatchCorrectionConfig(
     n_genes=2000,
@@ -626,7 +640,7 @@ config = WGANBatchCorrectionConfig(
 
 wgan_op = DifferentiableWGANBatchCorrection(config, rngs=nnx.Rngs(0))
 data = {"expression": expression, "batch_labels": batch_labels}
-result, state, metadata = wgan_op.apply(data, {}, None)
+result = wgan_op.apply(Element(data)).data
 
 corrected = result["corrected_expression"]     # (n_cells, n_genes)
 gen_loss = result["generator_loss"]            # scalar
@@ -651,6 +665,7 @@ Ligand-receptor co-expression scoring using fuzzy k-NN adjacency graphs and Hill
 
 ```python
 from diffbio.operators.singlecell import DifferentiableLigandReceptor, LRScoringConfig
+from datarax.core.element_batch import Element
 
 config = LRScoringConfig(n_neighbors=15, temperature=1.0)
 
@@ -659,7 +674,7 @@ data = {
     "counts": counts,                          # (n_cells, n_genes)
     "lr_pairs": jnp.array([[0, 1], [2, 3]]),  # (n_pairs, 2) [ligand_idx, receptor_idx]
 }
-result, state, metadata = lr_op.apply(data, {}, None)
+result = lr_op.apply(Element(data)).data
 
 lr_scores = result["lr_scores"]    # (n_cells, n_pairs)
 lr_pvalues = result["lr_pvalues"]  # (n_pairs,) soft p-values
@@ -684,6 +699,7 @@ GNN-based cell-cell communication analysis using GATv2 graph attention on a spat
 from diffbio.operators.singlecell import (
     DifferentiableCellCommunication, CellCommunicationConfig,
 )
+from datarax.core.element_batch import Element
 
 config = CellCommunicationConfig(
     n_genes=2000,
@@ -699,7 +715,7 @@ data = {
     "spatial_graph": edge_index,     # (2, n_edges) [source, target]
     "lr_pairs": lr_pairs,            # (n_pairs, 2)
 }
-result, state, metadata = comm_op.apply(data, {}, None)
+result = comm_op.apply(Element(data)).data
 
 comm_scores = result["communication_scores"]    # (n_cells, n_pairs)
 signaling = result["signaling_activity"]        # (n_cells, n_pathways)
@@ -726,6 +742,7 @@ GATv2-based gene regulatory network inference. Builds a TF-gene bipartite graph,
 
 ```python
 from diffbio.operators.singlecell import DifferentiableGRN, GRNInferenceConfig
+from datarax.core.element_batch import Element
 
 config = GRNInferenceConfig(
     n_tfs=50,
@@ -740,7 +757,7 @@ data = {
     "counts": counts,                         # (n_cells, n_genes)
     "tf_indices": jnp.arange(50),             # (n_tfs,)
 }
-result, state, metadata = grn_op.apply(data, {}, None)
+result = grn_op.apply(Element(data)).data
 
 grn_matrix = result["grn_matrix"]   # (n_tfs, n_genes) sparse regulatory matrix
 tf_activity = result["tf_activity"]  # (n_cells, n_tfs)
@@ -774,6 +791,7 @@ STAGATE-inspired spatial domain identification using dual-graph GATv2 attention 
 
 ```python
 from diffbio.operators.singlecell import DifferentiableSpatialDomain, SpatialDomainConfig
+from datarax.core.element_batch import Element
 
 config = SpatialDomainConfig(
     n_genes=2000,
@@ -789,7 +807,7 @@ data = {
     "counts": counts,                # (n_cells, n_genes)
     "spatial_coords": coordinates,   # (n_cells, 2)
 }
-result, state, metadata = spatial_op.apply(data, {}, None)
+result = spatial_op.apply(Element(data)).data
 
 domains = result["domain_assignments"]     # (n_cells, n_domains)
 embeddings = result["spatial_embeddings"]  # (n_cells, hidden_dim)
@@ -814,6 +832,7 @@ PASTE-style fused Gromov-Wasserstein optimal transport for aligning two spatial 
 
 ```python
 from diffbio.operators.singlecell import DifferentiablePASTEAlignment, PASTEAlignmentConfig
+from datarax.core.element_batch import Element
 
 config = PASTEAlignmentConfig(
     alpha=0.1,
@@ -828,7 +847,7 @@ data = {
     "slice1_coords": coords_a,    # (n1, 2)
     "slice2_coords": coords_b,    # (n2, 2)
 }
-result, state, metadata = paste_op.apply(data, {}, None)
+result = paste_op.apply(Element(data)).data
 
 transport_plan = result["transport_plan"]    # (n1, n2)
 aligned_coords = result["aligned_coords"]   # (n2, 2)
@@ -850,12 +869,13 @@ Sigmoidal switch model for differential expression along pseudotime. Each gene h
 
 ```python
 from diffbio.operators.singlecell import DifferentiableSwitchDE, SwitchDEConfig
+from datarax.core.element_batch import Element
 
 config = SwitchDEConfig(n_genes=2000, temperature=1.0)
 
 switch_op = DifferentiableSwitchDE(config, rngs=nnx.Rngs(42))
 data = {"counts": counts, "pseudotime": pseudotime}
-result, state, metadata = switch_op.apply(data, {}, None)
+result = switch_op.apply(Element(data)).data
 
 switch_times = result["switch_times"]            # (n_genes,)
 switch_scores = result["switch_scores"]          # (n_genes,)
@@ -886,6 +906,7 @@ scDD-style differential distribution testing. Computes a soft KS statistic using
 from diffbio.operators.singlecell import (
     DifferentiableDifferentialDistribution, DifferentialDistributionConfig,
 )
+from datarax.core.element_batch import Element
 
 config = DifferentialDistributionConfig(
     n_genes=2000,
@@ -895,7 +916,7 @@ config = DifferentialDistributionConfig(
 
 dd_op = DifferentiableDifferentialDistribution(config, rngs=nnx.Rngs(42))
 data = {"counts": counts, "condition_labels": condition_labels}
-result, state, metadata = dd_op.apply(data, {}, None)
+result = dd_op.apply(Element(data)).data
 
 ks_stats = result["ks_statistics"]     # (n_genes,)
 patterns = result["pattern_labels"]    # (n_genes,) 0=shift, 1=scale, 2=both, 3=none
@@ -918,6 +939,7 @@ Splatter-style differentiable single-cell count simulator using a Gamma-Poisson 
 
 ```python
 from diffbio.operators.singlecell import DifferentiableSimulator, SimulationConfig
+from datarax.core.element_batch import Element
 
 config = SimulationConfig(
     n_cells=500,
@@ -929,7 +951,7 @@ config = SimulationConfig(
 
 sim = DifferentiableSimulator(config, rngs=nnx.Rngs(0, sample=1))
 rp = jax.random.key(0)
-result, state, metadata = sim.apply({}, {}, None, key=rp)
+result = sim.apply(Element({}), key=rp).data
 
 counts = result["counts"]           # (n_cells, n_genes)
 group_labels = result["group_labels"]  # (n_cells,)
@@ -969,6 +991,7 @@ PCHA-style archetypal analysis with softmax simplex constraints. Each cell is re
 from diffbio.operators.singlecell import (
     DifferentiableArchetypalAnalysis, ArchetypalAnalysisConfig,
 )
+from datarax.core.element_batch import Element
 
 config = ArchetypalAnalysisConfig(
     n_genes=2000,
@@ -979,7 +1002,7 @@ config = ArchetypalAnalysisConfig(
 
 arch_op = DifferentiableArchetypalAnalysis(config, rngs=nnx.Rngs(0))
 data = {"counts": counts}  # (n_cells, n_genes)
-result, state, metadata = arch_op.apply(data, {}, None)
+result = arch_op.apply(Element(data)).data
 
 weights = result["archetype_weights"]  # (n_cells, n_archetypes) simplex weights
 archetypes = result["archetypes"]      # (n_archetypes, n_genes)
@@ -1011,12 +1034,13 @@ from diffbio.losses.singlecell_losses import (
     BatchMixingLoss,
     ClusteringCompactnessLoss,
 )
+from datarax.core.element_batch import Element
 
 batch_loss = BatchMixingLoss(n_neighbors=15, temperature=1.0)
 cluster_loss = ClusteringCompactnessLoss(temperature=1.0)
 
 def combined_loss(model, data):
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     # Batch mixing (maximize)
     l_batch = -batch_loss(result["corrected_features"], data["batch_ids"])

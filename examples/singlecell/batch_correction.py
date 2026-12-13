@@ -46,6 +46,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -194,7 +195,7 @@ data_harmony = {
     "embeddings": embeddings,
     "batch_labels": batch_labels,
 }
-result_harmony, state_h, meta_h = harmony.apply(data_harmony, {}, None)
+result_harmony = harmony.apply(Element(data_harmony)).data
 
 corrected_harmony = result_harmony["corrected_embeddings"]
 assignments_h = result_harmony["cluster_assignments"]
@@ -234,7 +235,7 @@ data_mmd = {
     "expression": embeddings,
     "batch_labels": batch_labels,
 }
-result_mmd, state_m, meta_m = mmd_corrector.apply(data_mmd, {}, None)
+result_mmd = mmd_corrector.apply(Element(data_mmd)).data
 
 corrected_mmd = result_mmd["corrected_expression"]
 latent_mmd = result_mmd["latent"]
@@ -277,7 +278,7 @@ data_wgan = {
     "expression": embeddings,
     "batch_labels": batch_labels,
 }
-result_wgan, state_w, meta_w = wgan_corrector.apply(data_wgan, {}, None)
+result_wgan = wgan_corrector.apply(Element(data_wgan)).data
 
 corrected_wgan = result_wgan["corrected_expression"]
 latent_wgan = result_wgan["latent"]
@@ -389,7 +390,7 @@ print("=== Gradient Flow Verification ===\n")
 def loss_fn_harmony(input_emb):
     """Scalar loss from Harmony correction (embeddings only)."""
     d = {"embeddings": input_emb, "batch_labels": batch_labels}
-    res, _, _ = harmony.apply(d, {}, None)
+    res = harmony.apply(Element(d)).data
     return res["corrected_embeddings"].sum()
 
 
@@ -406,7 +407,7 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_harmony)))}")
 def loss_fn_mmd(input_expr):
     """Scalar loss from MMD correction (expression only)."""
     d = {"expression": input_expr, "batch_labels": batch_labels}
-    res, _, _ = mmd_corrector.apply(d, {}, None)
+    res = mmd_corrector.apply(Element(d)).data
     return res["corrected_expression"].sum()
 
 
@@ -423,7 +424,7 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_mmd)))}")
 def loss_fn_wgan(input_expr):
     """Scalar loss from WGAN correction (expression only)."""
     d = {"expression": input_expr, "batch_labels": batch_labels}
-    res, _, _ = wgan_corrector.apply(d, {}, None)
+    res = wgan_corrector.apply(Element(d)).data
     return res["corrected_expression"].sum()
 
 
@@ -442,8 +443,8 @@ print(f"  Finite: {bool(jnp.all(jnp.isfinite(grad_wgan)))}")
 print("=== JIT Compilation ===\n")
 
 # Harmony JIT
-jit_harmony = jax.jit(lambda d: harmony.apply(d, {}, None))
-result_jit_h, _, _ = jit_harmony(data_harmony)
+jit_harmony = jax.jit(lambda d: harmony.apply(Element(d)))
+result_jit_h = jit_harmony(data_harmony).data
 match_h = jnp.allclose(
     result_harmony["corrected_embeddings"],
     result_jit_h["corrected_embeddings"],
@@ -453,8 +454,8 @@ print(f"Harmony JIT matches eager: {bool(match_h)}")
 
 # %%
 # MMD JIT
-jit_mmd = jax.jit(lambda d: mmd_corrector.apply(d, {}, None))
-result_jit_m, _, _ = jit_mmd(data_mmd)
+jit_mmd = jax.jit(lambda d: mmd_corrector.apply(Element(d)))
+result_jit_m = jit_mmd(data_mmd).data
 match_m = jnp.allclose(
     result_mmd["corrected_expression"],
     result_jit_m["corrected_expression"],
@@ -464,8 +465,8 @@ print(f"MMD JIT matches eager: {bool(match_m)}")
 
 # %%
 # WGAN JIT
-jit_wgan = jax.jit(lambda d: wgan_corrector.apply(d, {}, None))
-result_jit_w, _, _ = jit_wgan(data_wgan)
+jit_wgan = jax.jit(lambda d: wgan_corrector.apply(Element(d)))
+result_jit_w = jit_wgan(data_wgan).data
 match_w = jnp.allclose(
     result_wgan["corrected_expression"],
     result_jit_w["corrected_expression"],
@@ -495,7 +496,7 @@ for n_iter in [1, 5, 10, 20]:
         temperature=1.0,
     )
     h = DifferentiableHarmony(cfg, rngs=nnx.Rngs(0))
-    res, _, _ = h.apply(data_harmony, {}, None)
+    res = h.apply(Element(data_harmony)).data
     score = compute_batch_mixing_score(res["corrected_embeddings"], batch_labels)
     print(f"  n_iterations={n_iter:>2} -> mixing score: {score:.4f}")
 
@@ -516,7 +517,7 @@ for bw in [0.1, 0.5, 1.0, 5.0]:
         kernel_bandwidth=bw,
     )
     m = DifferentiableMMDBatchCorrection(cfg, rngs=nnx.Rngs(1))
-    res, _, _ = m.apply(data_mmd, {}, None)
+    res = m.apply(Element(data_mmd)).data
     score = compute_batch_mixing_score(res["corrected_expression"], batch_labels)
     loss_val = float(res["mmd_loss"])
     print(f"  bandwidth={bw:.1f} -> mixing: {score:.4f}, MMD loss: {loss_val:.4f}")

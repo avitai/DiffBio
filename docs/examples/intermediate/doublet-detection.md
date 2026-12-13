@@ -17,6 +17,7 @@ uv run python examples/singlecell/doublet_detection.py
 
 ```python
 from diffbio.operators.singlecell import DifferentiableDoubletScorer, DoubletScorerConfig
+from datarax.core.element_batch import Element
 
 config_scrub = DoubletScorerConfig(
     n_neighbors=15, expected_doublet_rate=0.06, sim_doublet_ratio=2.0,
@@ -25,7 +26,7 @@ config_scrub = DoubletScorerConfig(
 scorer = DifferentiableDoubletScorer(config_scrub, rngs=nnx.Rngs(0))
 key = jax.random.key(10)
 
-result_scrub, _, _ = scorer.apply({"counts": counts}, {}, None, key=key)
+result_scrub = scorer.apply(Element({"counts": counts}), key=key).data
 scores = result_scrub["doublet_scores"]
 ```
 

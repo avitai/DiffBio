@@ -26,6 +26,7 @@ End-to-end differentiable preprocessing pipeline.
 ```python
 from flax import nnx
 from diffbio.pipelines import PreprocessingPipeline, PreprocessingPipelineConfig
+from datarax.core.element_batch import Element
 
 config = PreprocessingPipelineConfig(
     quality_threshold=20.0,
@@ -40,7 +41,7 @@ data = {
     "reads": read_sequences,    # (n_reads, read_length, 4)
     "quality": quality_scores,  # (n_reads, read_length)
 }
-result, _, _ = pipeline.apply(data, {}, None)
+result = pipeline.apply(Element(data)).data
 
 preprocessed = result["preprocessed_reads"]
 weights = result["read_weights"]
@@ -50,10 +51,11 @@ weights = result["read_weights"]
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def loss_fn(pipeline, reads, quality, target):
     data = {"reads": reads, "quality": quality}
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     return jnp.mean((result["preprocessed_reads"] - target) ** 2)
 
 grads = nnx.grad(loss_fn)(pipeline, reads, quality, corrected_target)

@@ -46,6 +46,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -139,7 +140,7 @@ print(f"  n_neighbors={config.n_neighbors}, diffusion_t={config.diffusion_t}")
 
 # %%
 data = {"counts": observed}
-result, state, metadata = imputer.apply(data, {}, None)
+result = imputer.apply(Element(data)).data
 
 imputed = result["imputed_counts"]
 print(f"Imputed shape: {imputed.shape}")
@@ -247,7 +248,7 @@ for t in diffusion_times:
         decay=1.0,
     )
     t_imputer = DifferentiableDiffusionImputer(t_config, rngs=nnx.Rngs(0))
-    t_result, _, _ = t_imputer.apply(data, {}, None)
+    t_result = t_imputer.apply(Element(data)).data
     t_imputed = t_result["imputed_counts"]
 
     mse = float(jnp.mean((t_imputed - ground_truth) ** 2))
@@ -293,7 +294,7 @@ plt.show()
 # %%
 def loss_fn(input_data):
     """Scalar loss from imputed counts."""
-    result, _, _ = imputer.apply(input_data, {}, None)
+    result = imputer.apply(Element(input_data)).data
     return result["imputed_counts"].sum()
 
 
@@ -311,8 +312,8 @@ print(f"Gradient mean magnitude: {float(jnp.abs(grad_counts).mean()):.6f}")
 # Verify that JIT-compiled imputation produces identical results.
 
 # %%
-jit_apply = jax.jit(lambda d: imputer.apply(d, {}, None))
-result_jit, _, _ = jit_apply(data)
+jit_apply = jax.jit(lambda d: imputer.apply(Element(d)))
+result_jit = jit_apply(data).data
 
 imputed_match = jnp.allclose(
     result["imputed_counts"],

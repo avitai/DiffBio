@@ -63,6 +63,7 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 print(f"JAX version: {jax.__version__}")
 print(f"Backend: {jax.default_backend()}")
@@ -173,7 +174,7 @@ def train_step(
     """Single training step for clustering."""
 
     def loss_fn(m: SoftKMeansClustering) -> jax.Array:
-        result, _, _ = m.apply(input_data, {}, None)
+        result = m.apply(Element(input_data)).data
         return compactness_loss(
             result["embeddings"],
             result["cluster_assignments"],
@@ -223,7 +224,7 @@ from calibrax.metrics.functional.clustering import (
 )
 
 # Get final cluster predictions
-final_result, _, _ = clusterer.apply(data, {}, None)
+final_result = clusterer.apply(Element(data)).data
 predicted_labels = final_result["cluster_labels"]
 
 # Compute calibrax evaluation metrics
@@ -298,7 +299,7 @@ print(f"  Simpson index (lower = more diverse):    {float(simpson_val):.4f}")
 # Demonstrate that ShannonDiversityLoss is differentiable (backed by calibrax entropy)
 def diversity_loss_fn(model: SoftKMeansClustering) -> jax.Array:
     """Shannon diversity as a differentiable training objective."""
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     # Negate because higher entropy is better (maximization as minimization)
     return -shannon_loss(result["cluster_assignments"])
 
@@ -335,7 +336,7 @@ def combined_train_step(
     """Training step with compactness + diversity regularization."""
 
     def loss_fn(m: SoftKMeansClustering) -> jax.Array:
-        result, _, _ = m.apply(input_data, {}, None)
+        result = m.apply(Element(input_data)).data
         compact = combined_compactness(
             result["embeddings"],
             result["cluster_assignments"],
@@ -349,7 +350,7 @@ def combined_train_step(
     opt.update(model, grads)
 
     # Return individual components for monitoring
-    result, _, _ = model.apply(input_data, {}, None)
+    result = model.apply(Element(input_data)).data
     compact_val = combined_compactness(
         result["embeddings"],
         result["cluster_assignments"],
@@ -372,7 +373,7 @@ for epoch in range(n_epochs):
         )
 
 # Evaluate with calibrax metrics
-combined_result, _, _ = combined_clusterer.apply(data, {}, None)
+combined_result = combined_clusterer.apply(Element(data)).data
 combined_pred = combined_result["cluster_labels"]
 combined_ari = adjusted_rand_index(true_labels, combined_pred)
 combined_nmi = normalized_mutual_information_clustering(true_labels, combined_pred)
@@ -447,7 +448,7 @@ for temp in temp_values:
     for _ in range(30):
         train_step(exp_clusterer, exp_optimizer, data)
 
-    exp_result, _, _ = exp_clusterer.apply(data, {}, None)
+    exp_result = exp_clusterer.apply(Element(data)).data
     exp_pred = exp_result["cluster_labels"]
     exp_ari = adjusted_rand_index(true_labels, exp_pred)
     exp_sil = silhouette_score(embeddings, exp_pred)

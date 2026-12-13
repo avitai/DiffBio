@@ -20,6 +20,7 @@ Differentiable PSI calculation for alternative splicing analysis.
 ```python
 from flax import nnx
 from diffbio.operators.rnaseq import SplicingPSI, SplicingPSIConfig
+from datarax.core.element_batch import Element
 
 # Configure PSI calculator
 config = SplicingPSIConfig(
@@ -37,7 +38,7 @@ data = {
     "inclusion_counts": inclusion,   # Reads supporting exon inclusion
     "exclusion_counts": exclusion,   # Reads supporting exon skipping
 }
-result, state, metadata = psi_calc.apply(data, {}, None)
+result = psi_calc.apply(Element(data)).data
 
 # Get PSI values
 psi = result["psi"]                  # PSI values [0, 1]
@@ -77,6 +78,7 @@ PWM-based motif discovery with learnable position weight matrices.
 
 ```python
 from diffbio.operators.rnaseq import DifferentiableMotifDiscovery, MotifDiscoveryConfig
+from datarax.core.element_batch import Element
 
 # Configure motif discovery
 config = MotifDiscoveryConfig(
@@ -92,7 +94,7 @@ motif_finder = DifferentiableMotifDiscovery(config, rngs=rngs)
 
 # Apply to sequences
 data = {"sequences": sequences}  # (n_seqs, seq_len, alphabet_size)
-result, state, metadata = motif_finder.apply(data, {}, None)
+result = motif_finder.apply(Element(data)).data
 
 # Get results
 pwms = result["pwms"]              # Learned PWMs (num_motifs, motif_len, alphabet)
@@ -122,11 +124,12 @@ DiffBio uses soft PWM matching with temperature-controlled softmax.
 ```python
 import jax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def motif_loss(finder, sequences, labels):
     """Train motif finder with sequence labels."""
     data = {"sequences": sequences}
-    result, _, _ = finder.apply(data, {}, None)
+    result = finder.apply(Element(data)).data
 
     # Use motif scores for classification
     scores = result["motif_scores"]

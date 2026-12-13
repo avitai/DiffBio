@@ -174,6 +174,7 @@ from diffbio.operators.alignment import (
     create_dna_scoring_matrix,
 )
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Create sequences
 seq1 = encode_dna_string("ACGTACGT")
@@ -186,7 +187,7 @@ aligner = SmoothSmithWaterman(config, scoring_matrix=scoring_matrix, rngs=nnx.Rn
 
 # Align
 data = {"seq1": seq1, "seq2": seq2}
-result, _, _ = aligner.apply(data, {}, None)
+result = aligner.apply(Element(data)).data
 print(f"Alignment score: {float(result['score']):.2f}")
 ```
 

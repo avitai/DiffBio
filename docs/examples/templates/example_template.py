@@ -88,7 +88,9 @@ print(f"Input dtype: {data['embeddings'].dtype}")
 
 # %%
 # Apply the operator
-result, state, metadata = operator.apply(data, {}, None)
+from datarax.core.element_batch import Element
+
+result = operator.apply(Element(data)).data
 
 # Inspect outputs -- print shapes and key values for every result tensor
 for key_name in sorted(result.keys()):
@@ -134,7 +136,7 @@ plt.show()
 
 def loss_fn(input_data):
     """Compute a scalar loss from the operator output."""
-    res, _, _ = operator.apply(input_data, {}, None)
+    res = operator.apply(Element(input_data)).data
     return res["cluster_assignments"].sum()
 
 
@@ -151,8 +153,8 @@ print(f"Gradient is finite: {bool(jnp.all(jnp.isfinite(grad['embeddings'])))}")
 
 # %%
 # JIT-compiled forward pass
-jit_apply = jax.jit(lambda d: operator.apply(d, {}, None))
-result_jit, _, _ = jit_apply(data)
+jit_apply = jax.jit(lambda d: operator.apply(Element(d)))
+result_jit = jit_apply(data).data
 print(
     "JIT output matches: "
     f"{bool(jnp.allclose(result['cluster_assignments'], result_jit['cluster_assignments']))}"
@@ -172,7 +174,7 @@ mean_max_probs = []
 for temp in temperatures:
     cfg = SoftClusteringConfig(n_clusters=5, n_features=20, temperature=temp)
     op = SoftKMeansClustering(cfg, rngs=nnx.Rngs(42))
-    res, _, _ = op.apply(data, {}, None)
+    res = op.apply(Element(data)).data
     mean_max_probs.append(float(res["cluster_assignments"].max(axis=1).mean()))
     print(f"  T={temp}: mean max probability = {mean_max_probs[-1]:.4f}")
 

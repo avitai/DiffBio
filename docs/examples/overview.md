@@ -101,7 +101,7 @@ All examples showcase DiffBio's core capabilities:
 
 1. **Differentiability** -- every operator supports `jax.grad` for gradient computation
 2. **JIT Compilation** -- all operators work with `jax.jit` for accelerated execution
-3. **apply() Contract** -- consistent `result, state, metadata = operator.apply(data, {}, None)` interface
+3. **apply() Contract** -- consistent `result = operator.apply(Element(data)).data` interface
 4. **Synthetic Data** -- self-contained examples with no external data dependencies
 5. **Ecosystem Integration** -- calibrax metrics, artifex losses, and opifex training utilities
 

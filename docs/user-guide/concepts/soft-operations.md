@@ -560,6 +560,9 @@ as a learnable `nnx.Param`) and provides convenience methods:
 from diffbio.core.base_operators import TemperatureOperator
 from datarax.core.config import OperatorConfig
 from dataclasses import dataclass
+import jax
+from typing import Any
+from datarax.core.element_batch import Element
 
 @dataclass(frozen=True)
 class MyFilterConfig(OperatorConfig):
@@ -573,7 +576,13 @@ class QualityFilter(TemperatureOperator):
         super().__init__(config, rngs=rngs, name=name)
         self.threshold = config.quality_threshold
 
-    def apply(self, data, state, metadata, key=None, stats=None):
+    def apply(
+        self,
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
+        data = element.data
         from diffbio.core import soft_ops
 
         quality = data["quality_scores"]
@@ -585,7 +594,7 @@ class QualityFilter(TemperatureOperator):
             softness=self._temperature,
         )
         filtered = soft_ops.where(mask, data["reads"], 0.0)
-        return {**data, "filtered_reads": filtered}, state, metadata
+        return element.replace(data={**data, "filtered_reads": filtered})
 ```
 
 The `TemperatureOperator` also provides `soft_max` (via logsumexp relaxation)

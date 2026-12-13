@@ -241,7 +241,7 @@ de_pipeline = DifferentialExpressionPipeline(config, rngs=rngs)
 pipeline_data = {"counts": data["counts"], "design": data["design"]}
 
 # Run the pipeline
-result, state, metadata = de_pipeline.apply(pipeline_data, {}, None)
+result = de_pipeline.apply(Element(pipeline_data)).data
 
 # Extract results
 log2fc = result["log_fold_change"]
@@ -469,12 +469,13 @@ The DE pipeline has learnable parameters (β coefficients, dispersion) that can 
 
 ```python
 import optax
+from datarax.core.element_batch import Element
 
 # Define loss function
 def de_loss(pipeline, counts, design, true_de):
     """Loss combining negative log-likelihood and DE detection."""
     data = {"counts": counts, "design": design}
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
 
     # Encourage significant calls for true DE genes
     # and non-significant calls for non-DE genes
@@ -525,7 +526,7 @@ Now let's compare the trained model's performance against the untrained baseline
 
 ```python
 # Re-run pipeline with trained parameters
-result_trained, _, _ = de_pipeline.apply(pipeline_data, {}, None)
+result_trained = de_pipeline.apply(Element(pipeline_data)).data
 
 log2fc_trained = result_trained["log_fold_change"]
 pvalues_trained = result_trained["p_values"]

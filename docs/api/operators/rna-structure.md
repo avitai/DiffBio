@@ -49,6 +49,7 @@ Differentiable operators for RNA secondary structure prediction.
 from diffbio.operators.rna_structure import create_rna_fold_predictor
 import jax
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Create predictor
 predictor = create_rna_fold_predictor(temperature=1.0, rngs=nnx.Rngs(0))
@@ -60,7 +61,7 @@ sequence = jax.nn.one_hot(
 )
 
 # Apply
-result, _, _ = predictor.apply({"sequence": sequence}, {}, None)
+result = predictor.apply(Element({"sequence": sequence})).data
 bp_probs = result["bp_probs"]  # (50, 50)
 ```
 
@@ -88,6 +89,7 @@ predictor = DifferentiableRNAFold(config, rngs=nnx.Rngs(42))
 
 ```python
 import jax.numpy as jnp
+from datarax.core.element_batch import Element
 
 # Batch of RNA sequences
 batch_size = 8
@@ -97,7 +99,7 @@ sequences = jax.nn.one_hot(
     num_classes=4,
 )
 
-result, _, _ = predictor.apply({"sequence": sequences}, {}, None)
+result = predictor.apply(Element({"sequence": sequences})).data
 bp_probs = result["bp_probs"]  # (8, 50, 50)
 ```
 
@@ -106,11 +108,12 @@ bp_probs = result["bp_probs"]  # (8, 50, 50)
 ```python
 import jax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 predictor = create_rna_fold_predictor(rngs=nnx.Rngs(0))
 
 def loss_fn(model, sequence):
-    result, _, _ = model.apply({"sequence": sequence}, {}, None)
+    result = model.apply(Element({"sequence": sequence})).data
     # Example: maximize specific base pair probability
     return -result["bp_probs"][10, 40]
 

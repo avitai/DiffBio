@@ -40,6 +40,7 @@ from diffbio.operators.population import (
     AncestryEstimatorConfig,
     create_ancestry_estimator,
 )
+from datarax.core.element_batch import Element
 
 # Using config
 config = AncestryEstimatorConfig(
@@ -58,7 +59,7 @@ estimator = create_ancestry_estimator(
 
 # Apply ancestry estimation
 data = {"genotypes": genotype_matrix}  # (n_samples, n_snps)
-result, _, _ = estimator.apply(data, {}, None)
+result = estimator.apply(Element(data)).data
 
 # Get ancestry proportions
 ancestry = result["ancestry_proportions"]  # (n_samples, K)

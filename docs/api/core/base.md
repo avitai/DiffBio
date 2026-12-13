@@ -13,26 +13,28 @@ All DiffBio operators inherit from `datarax.core.operator.OperatorModule`, which
 ### Interface
 
 ```python
+from typing import Any
+
+import jax
+from datarax.core.element_batch import Element
+
+
 class OperatorModule:
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[PyTree, PyTree, dict | None]:
-        """Transform data through the operator.
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
+        """Transform an element through the operator.
 
         Args:
-            data: Input data (typically dict of arrays)
-            state: Per-element state
-            metadata: Optional element metadata
+            element: Input element holding data (typically dict of arrays) and state
             key: The record's PRNG key; a stochastic operator draws from it
             stats: Optional statistics dictionary
 
         Returns:
-            Tuple of (transformed_data, updated_state, updated_metadata)
+            Transformed Element
         """
 ```
 
@@ -41,6 +43,7 @@ class OperatorModule:
 ```python
 from diffbio.operators.alignment import SmoothSmithWaterman, SmithWatermanConfig
 from diffbio.operators.alignment import create_dna_scoring_matrix
+from datarax.core.element_batch import Element
 
 # Create operator
 config = SmithWatermanConfig(temperature=1.0)
@@ -49,11 +52,9 @@ operator = SmoothSmithWaterman(config, scoring_matrix=scoring)
 
 # Prepare data
 data = {"seq1": seq1_tensor, "seq2": seq2_tensor}
-state = {}
-metadata = None
 
 # Apply operator
-result_data, state, metadata = operator.apply(data, state, metadata)
+result_data = operator.apply(Element(data)).data
 ```
 
 ## OperatorConfig
@@ -132,9 +133,10 @@ operator.temperature[...] = new_value
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def loss_fn(operator, data):
-    result, _, _ = operator.apply(data, {}, None)
+    result = operator.apply(Element(data)).data
     return result["score"]
 
 # Compute gradients w.r.t. parameters

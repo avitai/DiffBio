@@ -21,6 +21,7 @@ Graph Neural Network for navigating de Bruijn or overlap assembly graphs.
 ```python
 from flax import nnx
 from diffbio.operators.assembly import GNNAssemblyNavigator, GNNAssemblyNavigatorConfig
+from datarax.core.element_batch import Element
 
 # Configure GNN navigator
 config = GNNAssemblyNavigatorConfig(
@@ -41,7 +42,7 @@ data = {
     "edge_index": edges,             # (2, n_edges)
     "edge_features": edge_feats,     # (n_edges, edge_dim)
 }
-result, state, metadata = navigator.apply(data, {}, None)
+result = navigator.apply(Element(data)).data
 
 # Get navigation scores
 next_node_probs = result["next_node_probs"]   # (n_nodes, n_nodes)
@@ -106,6 +107,7 @@ Cross-attention based neural read mapper for aligning reads to reference.
 
 ```python
 from diffbio.operators.mapping import NeuralReadMapper, NeuralReadMapperConfig
+from datarax.core.element_batch import Element
 
 # Configure neural mapper
 config = NeuralReadMapperConfig(
@@ -125,7 +127,7 @@ data = {
     "reads": read_sequences,         # (n_reads, read_length, alphabet_size)
     "reference": reference_seq,      # (ref_length, alphabet_size)
 }
-result, state, metadata = mapper.apply(data, {}, None)
+result = mapper.apply(Element(data)).data
 
 # Get mapping results
 positions = result["positions"]          # Mapped positions (n_reads,)
@@ -192,6 +194,7 @@ from diffbio.operators.assembly import (
     DifferentiableMetagenomicBinner,
     MetagenomicBinnerConfig,
 )
+from datarax.core.element_batch import Element
 
 # Configure binner
 config = MetagenomicBinnerConfig(
@@ -212,7 +215,7 @@ data = {
     "tnf": tnf_features,        # (n_contigs, 136) - TNF frequencies
     "abundance": abundances,     # (n_contigs, n_samples) - Sample abundances
 }
-result, state, metadata = binner.apply(data, {}, None)
+result = binner.apply(Element(data)).data
 
 # Get binning results
 latent_z = result["latent_z"]                    # Latent representations
@@ -273,11 +276,11 @@ Use NNX's built-in `train()` and `eval()` methods:
 ```python
 # Training mode: stochastic sampling, dropout enabled
 binner.train()
-result, _, _ = binner.apply(data, {}, None)
+result = binner.apply(Element(data)).data
 
 # Evaluation mode: deterministic (z = μ), dropout disabled
 binner.eval()
-result, _, _ = binner.apply(data, {}, None)
+result = binner.apply(Element(data)).data
 ```
 
 ### Training for Binning
@@ -285,7 +288,7 @@ result, _, _ = binner.apply(data, {}, None)
 ```python
 def binning_loss(binner, data):
     """Combined VAE + clustering loss."""
-    result, _, _ = binner.apply(data, {}, None)
+    result = binner.apply(Element(data)).data
 
     # Reconstruction loss
     tnf_loss = jnp.mean((result["reconstructed_tnf"] - data["tnf"]) ** 2)
@@ -311,7 +314,7 @@ def binning_loss(binner, data):
 ```python
 def assembly_loss(navigator, graph, target_paths):
     """Train GNN to predict correct assembly paths."""
-    result, _, _ = navigator.apply(graph, {}, None)
+    result = navigator.apply(Element(graph)).data
 
     # Cross-entropy over next-node predictions
     next_probs = result["next_node_probs"]
@@ -325,7 +328,7 @@ def assembly_loss(navigator, graph, target_paths):
 def mapping_loss(mapper, reads, reference, true_positions):
     """Train mapper to predict correct positions."""
     data = {"reads": reads, "reference": reference}
-    result, _, _ = mapper.apply(data, {}, None)
+    result = mapper.apply(Element(data)).data
 
     # Position regression loss
     predicted = result["positions"]

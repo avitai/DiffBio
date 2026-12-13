@@ -91,6 +91,7 @@ import jax.numpy as jnp
 from flax import nnx
 
 from diffbio.operators import DifferentiableQualityFilter, QualityFilterConfig
+from datarax.core.element_batch import Element
 
 # Quality filtering with learnable threshold (default initial_threshold=20.0)
 quality_filter = DifferentiableQualityFilter(
@@ -103,7 +104,7 @@ quality_scores = jnp.array([35.0, 15.0, 28.0, 10.0])
 sequence = jax.nn.one_hot(jnp.array([0, 1, 2, 3]), 4)  # (length, alphabet=4)
 data = {"sequence": sequence, "quality_scores": quality_scores}
 
-filtered_data, _, _ = quality_filter.apply(data, {}, None)
+filtered_data = quality_filter.apply(Element(data)).data
 # filtered_data["sequence"]        - sequence with low-quality positions softly suppressed
 # filtered_data["quality_scores"]  - pass-through quality values
 ```
@@ -116,6 +117,7 @@ from diffbio.pipelines import (
     VariantCallingPipelineConfig,
     create_variant_calling_pipeline,
 )
+from datarax.core.element_batch import Element
 
 # Create pipeline with default configuration
 pipeline = create_variant_calling_pipeline(
@@ -132,7 +134,7 @@ batch_data = {
     "quality": quality,       # (num_reads, read_length)
 }
 
-result, _, _ = pipeline.apply(batch_data, {}, None)
+result = pipeline.apply(Element(batch_data)).data
 # result["logits"] contains per-position variant predictions
 # result["probabilities"] contains class probabilities
 ```
@@ -205,7 +207,7 @@ calling, single-cell analysis, drug discovery, structural biology, multi-omics).
 Each DiffBio operator inherits from Datarax's `OperatorModule` and implements:
 
 ```
-apply(data, state, metadata) -> (output_data, output_state, output_metadata)
+apply(element: Element, key=None, stats=None) -> Element
 ```
 
 This enables:
@@ -215,26 +217,27 @@ This enables:
 
 ### Operator Composition
 
-`apply()` runs an operator on a single element (no batch dimension). Operators
-are chained by threading the `(data, state, metadata)` triple returned by
-`apply()` into the next operator:
+`apply()` runs an operator on a single `Element` (no batch dimension). Operators
+are chained by threading the `Element` returned by `apply()` into the next operator:
 
 ```python
-data, state, metadata = quality_filter.apply(element_data, {}, None)
-data, state, metadata = pileup.apply(data, state, metadata)
-data, state, metadata = classifier.apply(data, state, metadata)
+from datarax.core.element_batch import Element
 
-# `data` is a dict of JAX arrays - read out the per-position predictions
-predictions = data["logits"]
+elem = quality_filter.apply(Element(element_data))
+elem = pileup.apply(elem)
+elem = classifier.apply(elem)
+
+# `elem.data` is a dict of JAX arrays - read out the per-position predictions
+predictions = elem.data["logits"]
 ```
 
 For batched data wrapped in a Datarax `Batch`, call the operator directly
 (or use `apply_batch()`); both delegate to the same code path:
 
 ```python
-from datarax import Batch
+from datarax.core import batch_ops
 
-batch = Batch.from_parts(...)        # construct from a list of elements
+batch = batch_ops.from_arrays(...)    # construct a Batch from stacked arrays
 batch = quality_filter(batch)         # equivalent to quality_filter.apply_batch(batch)
 batch = pileup(batch)
 batch = classifier(batch)

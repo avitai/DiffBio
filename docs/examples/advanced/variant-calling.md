@@ -206,7 +206,7 @@ Variants in sample: 5
 ```python
 # Apply pipeline to one sample
 pipeline.eval_mode()
-result, _, _ = pipeline.apply(sample, {}, None)
+result = pipeline.apply(Element(sample)).data
 
 print("Output keys:", result.keys())
 print(f"  pileup: {result['pileup'].shape}")
@@ -241,7 +241,7 @@ def evaluate(pipeline, inputs, targets):
     all_labels = []
 
     for inp, tgt in zip(inputs, targets):
-        result, _, _ = pipeline.apply(inp, {}, None)
+        result = pipeline.apply(Element(inp)).data
         preds = jnp.argmax(result["probabilities"], axis=-1)
         all_preds.append(preds)
         all_labels.append(tgt["labels"])
@@ -328,6 +328,7 @@ Due to class imbalance (~95% reference, ~5% variants), we use class weights:
 
 ```python
 import optax
+from datarax.core.element_batch import Element
 
 # Class-weighted cross-entropy loss
 def weighted_cross_entropy_loss(logits, labels, num_classes=3):
@@ -351,7 +352,7 @@ for epoch in range(100):
 
     for inp, tgt in zip(train_inputs, train_targets):
         def compute_loss(model):
-            result, _, _ = model.apply(inp, {}, None)
+            result = model.apply(Element(inp)).data
             return weighted_cross_entropy_loss(result["logits"], tgt["labels"])
 
         loss, grads = nnx.value_and_grad(compute_loss)(pipeline)
@@ -484,6 +485,7 @@ Confusion Matrix (Trained Model):
 ### Visualize Training Improvement
 
 ```python
+from datarax.core.element_batch import Element
 fig, axes = plt.subplots(2, 2, figsize=(14, 10))
 
 # Training loss curve
@@ -521,7 +523,7 @@ for bar in bars2:
 # For visualization, show trained model predictions
 
 # Predictions on a sample
-result, _, _ = pipeline.apply(val_inputs[0], {}, None)
+result = pipeline.apply(Element(val_inputs[0])).data
 probs = result["probabilities"]
 preds = jnp.argmax(probs, axis=-1)
 true_labels = val_targets[0]["labels"]
@@ -570,8 +572,9 @@ plt.show()
 Compare ground truth with model predictions:
 
 ```python
+from datarax.core.element_batch import Element
 # Get predictions for one sample
-result, _, _ = pipeline.apply(val_inputs[0], {}, None)
+result = pipeline.apply(Element(val_inputs[0])).data
 probs = result["probabilities"]
 preds = jnp.argmax(probs, axis=-1)
 true_labels = val_targets[0]["labels"]
@@ -752,7 +755,7 @@ def call_variants(pipeline, reads, positions, quality):
         "positions": positions,
         "quality": quality,
     }
-    result, _, _ = pipeline.apply(data, {}, None)
+    result = pipeline.apply(Element(data)).data
     return {
         "predictions": jnp.argmax(result["probabilities"], axis=-1),
         "probabilities": result["probabilities"],

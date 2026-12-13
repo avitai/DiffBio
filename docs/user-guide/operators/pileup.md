@@ -14,6 +14,7 @@ Pileup generation aggregates aligned sequencing reads at each reference position
 import jax
 import jax.numpy as jnp
 from diffbio.operators.variant import DifferentiablePileup, PileupConfig
+from datarax.core.element_batch import Element
 
 # Configure pileup
 config = PileupConfig(
@@ -35,7 +36,7 @@ quality = jax.random.uniform(jax.random.PRNGKey(2), (num_reads, read_length), 10
 
 # Generate pileup
 data = {"reads": reads, "positions": positions, "quality": quality}
-result, _, _ = pileup_op.apply(data, {}, None)
+result = pileup_op.apply(Element(data)).data
 
 print(f"Pileup shape: {result['pileup'].shape}")  # (100, 4)
 ```
@@ -115,14 +116,15 @@ def compute_pileup(
 #### apply()
 
 ```python
+import jax
+from typing import Any
+from datarax.core.element_batch import Element
 def apply(
     self,
-    data: PyTree,
-    state: PyTree,
-    metadata: dict | None,
+    element: Element,
     key: jax.Array | None = None,
-    stats: dict | None = None,
-) -> tuple[PyTree, PyTree, dict | None]:
+    stats: dict[str, Any] | None = None,
+) -> Element:
     """Apply pileup generation (Datarax interface).
 
     Expected data keys:
@@ -249,11 +251,7 @@ config = PileupConfig(
     use_quality_weights=False,
 )
 pileup_op = DifferentiablePileup(config)
-result, _, _ = pileup_op.apply(
-    {"reads": reads, "positions": positions, "quality": quality},
-    {},
-    None,
-)
+result = pileup_op.apply(Element({"reads": reads, "positions": positions, "quality": quality})).data
 
 coverage = result["coverage"].squeeze(-1)
 low_coverage_mask = coverage < 5.0
@@ -263,12 +261,13 @@ low_coverage_mask = coverage < 5.0
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def pileup_entropy(reads, positions, quality, config):
     """Compute entropy of pileup (measure of uncertainty)."""
     pileup_op = DifferentiablePileup(config)
     data = {"reads": reads, "positions": positions, "quality": quality}
-    result, _, _ = pileup_op.apply(data, {}, None)
+    result = pileup_op.apply(Element(data)).data
 
     pileup = result['pileup']
     # Entropy: -sum(p * log(p))
@@ -290,6 +289,7 @@ most_influential = jnp.unravel_index(
 
 ```python
 from diffbio.operators.variant import VariantClassifier, VariantClassifierConfig
+from datarax.core.element_batch import Element
 
 # Pileup generation
 pileup_config = PileupConfig(reference_length=1000)
@@ -302,7 +302,7 @@ classifier = VariantClassifier(classifier_config)
 def variant_calling_pipeline(reads, positions, quality):
     # Generate pileup
     data = {"reads": reads, "positions": positions, "quality": quality}
-    pileup_result, _, _ = pileup_op.apply(data, {}, None)
+    pileup_result = pileup_op.apply(Element(data)).data
 
     # Classify variants
     pileup = pileup_result['pileup']
@@ -383,7 +383,7 @@ def chunked_pileup(reads_list, positions_list, quality_list, config, chunk_size=
         chunk_qual = jnp.stack(quality_list[i:i+chunk_size])
 
         data = {"reads": chunk_reads, "positions": chunk_pos, "quality": chunk_qual}
-        result, _, _ = pileup_op.apply(data, {}, None)
+        result = pileup_op.apply(Element(data)).data
         pileups.append(result['pileup'])
 
     # Combine chunks (average)
@@ -397,7 +397,7 @@ def chunked_pileup(reads_list, positions_list, quality_list, config, chunk_size=
 @jax.jit
 def fast_pileup(reads, positions, quality):
     data = {"reads": reads, "positions": positions, "quality": quality}
-    result, _, _ = pileup_op.apply(data, {}, None)
+    result = pileup_op.apply(Element(data)).data
     return result['pileup']
 
 # First call compiles, subsequent calls are fast
@@ -431,6 +431,7 @@ DeepVariant uses pileup "images" where each aligned read is a row and each colum
 import jax
 import jax.numpy as jnp
 from diffbio.operators.variant import DeepVariantStylePileup, DeepVariantPileupConfig
+from datarax.core.element_batch import Element
 
 # Configure pileup
 config = DeepVariantPileupConfig(
@@ -469,7 +470,7 @@ data = {
     "positions": positions,
 }
 
-result, _, _ = pileup_op.apply(data, {}, None)
+result = pileup_op.apply(Element(data)).data
 print(f"Pileup image shape: {result['pileup_image'].shape}")  # (100, 221, 9)
 ```
 
@@ -531,6 +532,7 @@ from diffbio.operators.variant import (
     CNNVariantClassifier,
     CNNVariantClassifierConfig,
 )
+from datarax.core.element_batch import Element
 
 # Create pileup generator
 pileup_config = DeepVariantPileupConfig(window_size=101, max_reads=50)
@@ -555,13 +557,13 @@ def variant_pipeline(reads, reference, base_qualities, mapping_qualities, strand
         "strands": strands,
         "positions": positions,
     }
-    pileup_result, _, _ = pileup_op.apply(pileup_data, {}, None)
+    pileup_result = pileup_op.apply(Element(pileup_data)).data
 
     # Classify variants
     # Reshape for batch processing: (1, height, width, channels)
     pileup_batch = pileup_result["pileup_image"][None, ...]
     classifier_data = {"pileup_tensor": pileup_batch}
-    result, _, _ = classifier.apply(classifier_data, {}, None)
+    result = classifier.apply(Element(classifier_data)).data
 
     return result["predictions"]  # (1, 3)
 ```
@@ -572,9 +574,10 @@ The entire pileup generation is differentiable, enabling end-to-end training:
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def loss_fn(pileup_op, data, targets):
-    result, _, _ = pileup_op.apply(data, {}, None)
+    result = pileup_op.apply(Element(data)).data
     pileup_image = result["pileup_image"]
     # Example: minimize difference from target
     return jnp.mean((pileup_image - targets) ** 2)
@@ -590,7 +593,7 @@ grads = jax.grad(loss_fn)(pileup_op, data, target_image)
 ```python
 @jax.jit
 def fast_pileup(data):
-    result, _, _ = pileup_op.apply(data, {}, None)
+    result = pileup_op.apply(Element(data)).data
     return result["pileup_image"]
 ```
 

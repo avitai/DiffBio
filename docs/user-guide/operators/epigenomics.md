@@ -39,6 +39,7 @@ from diffbio.operators.epigenomics import (
     compute_contextual_epigenomics_loss,
 )
 from diffbio.sources import build_synthetic_contextual_epigenomics_dataset
+from datarax.core.element_batch import Element
 
 data = build_synthetic_contextual_epigenomics_dataset(
     n_examples=4,
@@ -62,7 +63,7 @@ config = ContextualEpigenomicsConfig(
 )
 operator = ContextualEpigenomicsOperator(config, rngs=nnx.Rngs(42))
 
-result, state, metadata = operator.apply(data, {}, None)
+result = operator.apply(Element(data)).data
 losses = compute_contextual_epigenomics_loss(operator, data)
 
 logits = result["logits"]                         # (batch, length)
@@ -158,6 +159,7 @@ CNN-based peak calling with learnable filters for ChIP-seq and ATAC-seq data.
 ```python
 from flax import nnx
 from diffbio.operators.epigenomics import DifferentiablePeakCaller, PeakCallerConfig
+from datarax.core.element_batch import Element
 
 # Configure peak caller
 config = PeakCallerConfig(
@@ -173,7 +175,7 @@ peak_caller = DifferentiablePeakCaller(config, rngs=rngs)
 
 # Apply to signal track
 data = {"signal": signal}  # (length,) or (batch, length)
-result, state, metadata = peak_caller.apply(data, {}, None)
+result = peak_caller.apply(Element(data)).data
 
 # Get peaks
 peak_scores = result["peak_scores"]      # Per-position peak probability
@@ -219,11 +221,12 @@ graph LR
 ```python
 import jax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 def peak_loss(caller, signals, labels):
     """Binary cross-entropy for peak calling."""
     data = {"signal": signals}
-    result, _, _ = caller.apply(data, {}, None)
+    result = caller.apply(Element(data)).data
     peak_probs = result["peak_scores"]
 
     # Binary cross-entropy
@@ -245,6 +248,7 @@ HMM-based chromatin state annotation from histone modification data.
 
 ```python
 from diffbio.operators.epigenomics import ChromatinStateAnnotator, ChromatinStateConfig
+from datarax.core.element_batch import Element
 
 # Configure annotator
 config = ChromatinStateConfig(
@@ -259,7 +263,7 @@ annotator = ChromatinStateAnnotator(config, rngs=rngs)
 
 # Apply to histone mark data
 data = {"histone_marks": marks}  # (length, num_marks)
-result, state, metadata = annotator.apply(data, {}, None)
+result = annotator.apply(Element(data)).data
 
 # Get chromatin states
 state_probs = result["state_probabilities"]   # (length, num_states)

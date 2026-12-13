@@ -113,6 +113,7 @@ Differentiable operators for variant calling and analysis.
 ```python
 from flax import nnx
 from diffbio.operators.variant import CNNVariantClassifier, CNNVariantClassifierConfig
+from datarax.core.element_batch import Element
 
 config = CNNVariantClassifierConfig(
     num_classes=3,
@@ -123,7 +124,7 @@ config = CNNVariantClassifierConfig(
 classifier = CNNVariantClassifier(config, rngs=nnx.Rngs(42))
 
 data = {"pileup_tensor": pileup}  # (n_positions, window_size, num_channels)
-result, _, _ = classifier.apply(data, {}, None)
+result = classifier.apply(Element(data)).data
 predictions = result["predictions"]
 ```
 
@@ -131,12 +132,13 @@ predictions = result["predictions"]
 
 ```python
 from diffbio.operators.variant import DifferentiableCNVSegmentation, CNVSegmentationConfig
+from datarax.core.element_batch import Element
 
 config = CNVSegmentationConfig(max_segments=100, hidden_dim=64)
 cnv_seg = DifferentiableCNVSegmentation(config, rngs=nnx.Rngs(42))
 
 data = {"log_ratios": log_ratios, "positions": positions}
-result, _, _ = cnv_seg.apply(data, {}, None)
+result = cnv_seg.apply(Element(data)).data
 copy_numbers = result["copy_numbers"]
 ```
 
@@ -145,6 +147,7 @@ copy_numbers = result["copy_numbers"]
 ```python
 import jax.numpy as jnp
 from diffbio.operators.variant import DeepVariantStylePileup, DeepVariantPileupConfig
+from datarax.core.element_batch import Element
 
 config = DeepVariantPileupConfig(
     window_size=101,
@@ -170,7 +173,7 @@ data = {
     "positions": positions,  # (num_reads,)
 }
 
-result, _, _ = pileup.apply(data, {}, None)
+result = pileup.apply(Element(data)).data
 pileup_image = result["pileup_image"]  # (50, 101, 9)
 ```
 
@@ -178,6 +181,7 @@ pileup_image = result["pileup_image"]  # (50, 101, 9)
 
 ```python
 from diffbio.operators.variant import SoftVariantQualityFilter, VariantQualityFilterConfig
+from datarax.core.element_batch import Element
 
 config = VariantQualityFilterConfig(
     n_components=3,
@@ -188,6 +192,6 @@ config = VariantQualityFilterConfig(
 qf = SoftVariantQualityFilter(config, rngs=nnx.Rngs(42))
 
 data = {"quality_scores": quality, "context_features": features}
-result, _, _ = qf.apply(data, {}, None)
+result = qf.apply(Element(data)).data
 filtered = result["filtered_quality"]
 ```

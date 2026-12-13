@@ -52,6 +52,7 @@ from diffbio.operators.molecular_dynamics import (
     PotentialType,
     create_force_field,
 )
+from datarax.core.element_batch import Element
 
 # Create force field operator
 force_field = create_force_field(
@@ -69,7 +70,7 @@ positions = jax.random.uniform(key, (n_particles, dim), minval=0, maxval=10.0)
 
 # Compute energy and forces
 data = {"positions": positions}
-result, state, metadata = force_field.apply(data, {}, None)
+result = force_field.apply(Element(data)).data
 
 energy = result["energy"]   # Scalar total energy
 forces = result["forces"]   # (n_particles, dim) force vectors
@@ -165,6 +166,7 @@ from diffbio.operators.molecular_dynamics import (
     create_integrator,
     create_verlet_integrator,
 )
+from datarax.core.element_batch import Element
 
 # Create velocity Verlet integrator
 integrator = create_verlet_integrator(
@@ -185,7 +187,7 @@ velocities = jax.random.normal(key2, (n_particles, dim)) * 0.1
 
 # Run simulation
 data = {"positions": positions, "velocities": velocities}
-result, state, metadata = integrator.apply(data, {}, None)
+result = integrator.apply(Element(data)).data
 
 final_positions = result["positions"]    # Final positions
 final_velocities = result["velocities"]  # Final velocities
@@ -241,7 +243,7 @@ nvt_integrator = create_integrator(
 
 # The thermostat's random forces are drawn from the record's key, so a
 # Langevin step takes one; a pipeline passes it, a direct call names it.
-result, _, _ = nvt_integrator.apply(data, {}, None, key=jax.random.key(0))
+result = nvt_integrator.apply(Element(data), key=jax.random.key(0)).data
 ```
 
 ### Input/Output Formats
@@ -268,15 +270,13 @@ result, _, _ = nvt_integrator.apply(data, {}, None, key=jax.random.key(0))
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 integrator = create_verlet_integrator(dt=0.001, n_steps=100, box_size=10.0)
 
 def loss_fn(positions, velocities):
     """Loss based on final energy."""
-    result, _, _ = integrator.apply(
-        {"positions": positions, "velocities": velocities},
-        {}, None
-    )
+    result = integrator.apply(Element({"positions": positions, "velocities": velocities})).data
     # Example: minimize distance from target configuration
     target = jnp.zeros_like(result["positions"])
     return jnp.mean((result["positions"] - target) ** 2)
@@ -289,6 +289,7 @@ grads = jax.grad(loss_fn, argnums=0)(positions, velocities)
 
 ```python
 from flax import nnx
+from datarax.core.element_batch import Element
 
 # Create learnable force field
 config = ForceFieldConfig(potential_type="lennard_jones", box_size=10.0)
@@ -301,7 +302,7 @@ optimizer = optax.adam(1e-3)
 opt_state = optimizer.init(nnx.state(force_field, nnx.Param))
 
 def loss_fn(model, positions, target_energy):
-    result, _, _ = model.apply({"positions": positions}, {}, None)
+    result = model.apply(Element({"positions": positions})).data
     return (result["energy"] - target_energy) ** 2
 
 @nnx.jit

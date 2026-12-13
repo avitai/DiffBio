@@ -126,7 +126,7 @@ Verify the operator produces the expected output dictionary:
 ```python
 def test_output_shape(self, operator: MyOperator) -> None:
     data = {"counts": jnp.ones((50, 100))}
-    result, state, metadata = operator.apply(data, {}, None)
+    result = operator.apply(Element(data)).data
 
     # Check expected output keys exist
     assert "output" in result
@@ -143,7 +143,7 @@ Verify gradients flow through the operator:
 ```python
 def test_differentiability(self, operator: MyOperator) -> None:
     def loss_fn(data):
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
         return result["output"].sum()
 
     data = {"counts": jnp.ones((50, 100))}
@@ -161,9 +161,9 @@ Verify the operator works under `jax.jit`:
 ```python
 def test_jit_compatible(self, operator: MyOperator) -> None:
     data = {"counts": jnp.ones((50, 100))}
-    eager_result, _, _ = operator.apply(data, {}, None)
+    eager_result = operator.apply(Element(data)).data
 
-    jit_fn = jax.jit(lambda d: operator.apply(d, {}, None))
+    jit_fn = jax.jit(lambda d: operator.apply(Element(d)))
     jit_result, _, _ = jit_fn(data)
 
     assert jnp.allclose(eager_result["output"], jit_result["output"], atol=1e-5)
@@ -179,11 +179,11 @@ def test_config_affects_output(self) -> None:
 
     config_a = MyOperatorConfig(temperature=0.1)
     op_a = MyOperator(config_a, rngs=nnx.Rngs(42))
-    result_a, _, _ = op_a.apply(data, {}, None)
+    result_a = op_a.apply(Element(data)).data
 
     config_b = MyOperatorConfig(temperature=10.0)
     op_b = MyOperator(config_b, rngs=nnx.Rngs(42))
-    result_b, _, _ = op_b.apply(data, {}, None)
+    result_b = op_b.apply(Element(data)).data
 
     # Different temperatures should produce different outputs
     assert not jnp.allclose(result_a["output"], result_b["output"])
@@ -240,7 +240,7 @@ def test_temperature_range(self, temperature: float) -> None:
     config = SmithWatermanConfig(temperature=temperature)
     aligner = SmoothSmithWaterman(config, scoring_matrix=scoring, rngs=nnx.Rngs(0))
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     assert jnp.isfinite(result["score"])
 ```
 
@@ -297,11 +297,11 @@ Integration tests in `tests/integration/` verify operator composition:
 def test_pipeline_chain(self) -> None:
     """Verify operators chain correctly via data dict."""
     # Step 1: Impute
-    result, _, _ = imputer.apply({"counts": counts}, {}, None)
+    result = imputer.apply(Element({"counts": counts})).data
 
     # Step 2: Cluster (uses imputed output)
     result["embeddings"] = result["imputed_counts"]
-    result, _, _ = clusterer.apply(result, {}, None)
+    result = clusterer.apply(Element(result)).data
 
     # Verify both outputs present
     assert "imputed_counts" in result

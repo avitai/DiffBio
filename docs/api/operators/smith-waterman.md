@@ -69,6 +69,7 @@ from diffbio.operators.alignment import (
     SmithWatermanConfig,
     create_dna_scoring_matrix,
 )
+from datarax.core.element_batch import Element
 
 # Setup
 config = SmithWatermanConfig(temperature=1.0, gap_open=-10.0)
@@ -81,7 +82,7 @@ seq2 = jnp.eye(4)[jnp.array([0, 1, 0, 3])]  # ACAT
 
 # Align
 data = {"seq1": seq1, "seq2": seq2}
-result, _, _ = aligner.apply(data, {}, None)
+result = aligner.apply(Element(data)).data
 print(f"Score: {result['score']}")
 ```
 
@@ -89,7 +90,7 @@ print(f"Score: {result['score']}")
 
 ```python
 data = {"seq1": seq1, "seq2": seq2}
-result_data, state, metadata = aligner.apply(data, {}, None)
+result_data = aligner.apply(Element(data)).data
 print(result_data["score"])
 ```
 
@@ -97,10 +98,11 @@ print(result_data["score"])
 
 ```python
 import jax
+from datarax.core.element_batch import Element
 
 def alignment_loss(aligner, seq1, seq2):
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     return -result["score"]
 
 grads = jax.grad(alignment_loss)(aligner, seq1, seq2)

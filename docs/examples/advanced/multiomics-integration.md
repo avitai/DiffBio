@@ -266,7 +266,7 @@ data = {
 }
 
 # Run deconvolution
-result, _, _ = deconv.apply(data, {}, None)
+result = deconv.apply(Element(data)).data
 predicted_proportions = result["cell_proportions"]
 reconstructed = result["reconstructed_expression"]
 
@@ -601,7 +601,7 @@ data = {
 }
 
 # Run analysis
-result, _, _ = hic_analyzer.apply(data, {}, None)
+result = hic_analyzer.apply(Element(data)).data
 
 tad_boundary_scores = result["tad_boundary_scores"]
 compartment_scores = result["compartment_scores"]
@@ -765,6 +765,7 @@ Both operators can be trained end-to-end. Let's train them and compare performan
 
 ```python
 import optax
+from datarax.core.element_batch import Element
 
 # Define loss function
 def deconv_loss(model, spot_expr, ref_profiles, coords, true_props):
@@ -774,7 +775,7 @@ def deconv_loss(model, spot_expr, ref_profiles, coords, true_props):
         "reference_profiles": ref_profiles,
         "coordinates": coords,
     }
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     # Reconstruction loss
     recon = result["reconstructed_expression"]
@@ -835,7 +836,7 @@ untrained_corr = np.nanmean(correlations)  # From earlier evaluation
 untrained_ct_corrs = ct_correlations.copy()
 
 # Re-run deconvolution with trained model
-result_trained, _, _ = deconv.apply(data, {}, None)
+result_trained = deconv.apply(Element(data)).data
 pred_props_trained = np.array(result_trained["cell_proportions"])
 reconstructed_trained = result_trained["reconstructed_expression"]
 
@@ -984,7 +985,7 @@ def hic_loss(model, contact_matrix, bin_features, true_boundaries, true_compartm
         "contact_matrix": contact_matrix,
         "bin_features": bin_features,
     }
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     # Contact reconstruction loss
     pred_contacts = result["predicted_contacts"]
@@ -1046,7 +1047,7 @@ Final loss: 0.2345
 
 ```python
 # Re-run analysis with trained model
-result_hic_trained, _, _ = hic_analyzer.apply(data, {}, None)
+result_hic_trained = hic_analyzer.apply(Element(data)).data
 
 tad_boundary_trained = np.array(result_hic_trained["tad_boundary_scores"])
 compartment_trained = np.array(result_hic_trained["compartment_scores"])

@@ -312,6 +312,7 @@ from diffbio.operators.foundation_models import (
     create_dna_encoder,
     create_rna_encoder,
 )
+from datarax.core.element_batch import Element
 
 # Create DNA encoder using factory function
 encoder = create_dna_encoder(
@@ -331,7 +332,7 @@ sequence = jax.nn.one_hot(sequence_indices, num_classes=4)
 
 # Apply encoder
 data = {"sequence": sequence}
-result, state, metadata = encoder.apply(data, {}, None)
+result = encoder.apply(Element(data)).data
 
 # Get embeddings
 global_embedding = result["embeddings"]       # (256,)
@@ -427,7 +428,7 @@ sequence = sequence.at[:80].set(actual_one_hot_sequence)
 mask = jnp.concatenate([jnp.ones(80), jnp.zeros(20)])
 
 data = {"sequence": sequence, "attention_mask": mask}
-result, _, _ = encoder.apply(data, {}, None)
+result = encoder.apply(Element(data)).data
 ```
 
 ### Training Example
@@ -435,6 +436,7 @@ result, _, _ = encoder.apply(data, {}, None)
 ```python
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 encoder = create_dna_encoder(hidden_dim=128, num_layers=2, rngs=nnx.Rngs(0))
 optimizer = optax.adam(1e-4)
@@ -443,7 +445,7 @@ opt_state = optimizer.init(nnx.state(encoder, nnx.Param))
 def loss_fn(model, sequence, target_embedding):
     """MSE loss for embedding similarity."""
     data = {"sequence": sequence}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
     return jnp.mean((result["embeddings"] - target_embedding) ** 2)
 
 @nnx.jit
@@ -462,7 +464,7 @@ The encoder is fully differentiable with respect to both input sequences and mod
 ```python
 # Gradients w.r.t. input sequence (for sequence optimization)
 def embedding_loss(seq):
-    result, _, _ = encoder.apply({"sequence": seq}, {}, None)
+    result = encoder.apply(Element({"sequence": seq})).data
     return result["embeddings"].sum()
 
 # Use soft one-hot (probabilities) for gradient flow
@@ -490,6 +492,7 @@ Geneformer/scGPT-inspired masked gene expression model for single-cell genomics.
 from diffbio.operators.foundation_models import (
     DifferentiableFoundationModel, FoundationModelConfig,
 )
+from datarax.core.element_batch import Element
 
 config = FoundationModelConfig(
     n_genes=2000,
@@ -504,7 +507,7 @@ model = DifferentiableFoundationModel(
 )
 rp = jax.random.key(0)
 data = {"counts": counts, "gene_ids": jnp.arange(2000)}
-result, state, metadata = model.apply(data, {}, None, key=rp)
+result = model.apply(Element(data), key=rp).data
 
 cell_embeddings = result["embeddings"]             # (n_cells, hidden_dim)
 gene_context = result["token_embeddings"]          # (n_cells, n_genes, hidden_dim)

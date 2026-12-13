@@ -114,6 +114,7 @@ trained = trainer.pipeline
 import jax
 import optax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 optimizer = optax.adam(1e-3)
 opt_state = optimizer.init(nnx.state(pipeline, nnx.Param))
@@ -121,7 +122,7 @@ opt_state = optimizer.init(nnx.state(pipeline, nnx.Param))
 @jax.jit
 def train_step(pipeline, opt_state, batch, targets):
     def loss_fn(model):
-        result, _, _ = model.apply(batch, {}, None)
+        result = model.apply(Element(batch)).data
         return softmax_cross_entropy(result["logits"], targets["labels"])
 
     loss, grads = jax.value_and_grad(loss_fn)(pipeline)

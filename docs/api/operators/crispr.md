@@ -40,6 +40,7 @@ from diffbio.operators.crispr import (
     CRISPRScorerConfig,
     create_crispr_scorer,
 )
+from datarax.core.element_batch import Element
 
 # Using config
 config = CRISPRScorerConfig(
@@ -56,7 +57,7 @@ scorer = create_crispr_scorer(guide_length=23)
 guide_indices = jax.random.randint(jax.random.PRNGKey(0), (100, 23), 0, 4)
 guides = jax.nn.one_hot(guide_indices, 4)
 
-result, _, _ = scorer.apply({"guides": guides}, {}, None)
+result = scorer.apply(Element({"guides": guides})).data
 scores = result["efficiency_scores"]  # (100,) in [0, 1]
 ```
 

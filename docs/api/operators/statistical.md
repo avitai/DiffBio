@@ -60,12 +60,13 @@ Differentiable statistical operators for probabilistic modeling including HMMs, 
 ```python
 from flax import nnx
 from diffbio.operators.statistical import DifferentiableHMM, HMMConfig
+from datarax.core.element_batch import Element
 
 config = HMMConfig(num_states=5, num_emissions=4)
 hmm = DifferentiableHMM(config, rngs=nnx.Rngs(42))
 
 data = {"observations": observations}  # (seq_length, n_observations)
-result, _, _ = hmm.apply(data, {}, None)
+result = hmm.apply(Element(data)).data
 log_likelihood = result["log_likelihood"]
 posteriors = result["posteriors"]
 ```
@@ -74,6 +75,7 @@ posteriors = result["posteriors"]
 
 ```python
 from diffbio.operators.statistical import DifferentiableNBGLM, NBGLMConfig
+from datarax.core.element_batch import Element
 
 config = NBGLMConfig(n_features=2000, n_covariates=10)
 nbglm = DifferentiableNBGLM(config, rngs=nnx.Rngs(42))
@@ -83,7 +85,7 @@ data = {
     "design": design_matrix,
     "size_factors": size_factors,
 }
-result, _, _ = nbglm.apply(data, {}, None)
+result = nbglm.apply(Element(data)).data
 coefficients = result["coefficients"]
 ```
 
@@ -91,6 +93,7 @@ coefficients = result["coefficients"]
 
 ```python
 from diffbio.operators.statistical import DifferentiableEMQuantifier, EMQuantifierConfig
+from datarax.core.element_batch import Element
 
 config = EMQuantifierConfig(n_transcripts=50000, n_iterations=100)
 em_quant = DifferentiableEMQuantifier(config, rngs=nnx.Rngs(42))
@@ -100,6 +103,6 @@ data = {
     "counts": eq_counts,
     "effective_lengths": eff_lengths,
 }
-result, _, _ = em_quant.apply(data, {}, None)
+result = em_quant.apply(Element(data)).data
 tpm = result["tpm"]
 ```

@@ -283,6 +283,7 @@ from diffbio.utils.training import (
     create_synthetic_training_data,
     data_iterator,
 )
+from datarax.core.element_batch import Element
 
 # 1. Create pipeline
 pipeline = create_variant_calling_pipeline(
@@ -330,7 +331,7 @@ trainer.train(
 pipeline.eval_mode()
 val_loss = 0.0
 for inp, tgt in zip(val_inputs, val_targets):
-    result, _, _ = pipeline.apply(inp, {}, None)
+    result = pipeline.apply(Element(inp)).data
     val_loss += float(loss_fn(result, tgt))
 val_loss /= len(val_inputs)
 

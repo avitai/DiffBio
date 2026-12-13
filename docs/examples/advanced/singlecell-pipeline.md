@@ -17,13 +17,9 @@ uv run python examples/pipelines/singlecell_pipeline.py
 
 ```python
 def deterministic_pipeline(input_counts: jax.Array) -> dict[str, jax.Array]:
-    imp_out, _, _ = imputer.apply({"counts": input_counts}, {}, None)
-    clust_out, _, _ = clusterer.apply(
-        {"embeddings": imp_out["imputed_counts"]}, {}, None,
-    )
-    pt_out, _, _ = pseudotime_op.apply(
-        {"embeddings": imp_out["imputed_counts"]}, {}, None,
-    )
+    imp_out = imputer.apply(Element({"counts": input_counts})).data
+    clust_out = clusterer.apply(Element({"embeddings": imp_out["imputed_counts"]})).data
+    pt_out = pseudotime_op.apply(Element({"embeddings": imp_out["imputed_counts"]})).data
     return {
         "imputed_counts": imp_out["imputed_counts"],
         "cluster_assignments": clust_out["cluster_assignments"],
