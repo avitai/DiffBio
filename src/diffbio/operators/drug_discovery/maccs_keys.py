@@ -30,6 +30,7 @@ from diffbio.operators.drug_discovery._graph_utils import (
     unpack_graph_inputs,
 )
 from diffbio.operators.drug_discovery.primitives import DEFAULT_ATOM_FEATURES
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -182,24 +183,20 @@ class MACCSKeysOperator(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Compute MACCS keys fingerprint.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 For differentiable=True:
                     - node_features: (num_nodes, num_features) atom features
                     - adjacency: (num_nodes, num_nodes) adjacency matrix
                     - node_mask: (num_nodes,) optional mask for valid nodes
                 For differentiable=False:
                     - smiles: SMILES string
-            state: Per-element state (passed through).
-            metadata: Optional metadata.
             key: Unused.
             stats: Optional statistics dictionary.
 
@@ -209,6 +206,7 @@ class MACCSKeysOperator(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        data = element.data
         del key, stats  # Unused
 
         if self.config.differentiable:
@@ -218,7 +216,7 @@ class MACCSKeysOperator(OperatorModule):
             smiles = data["smiles"]
             fp = self._compute_rdkit_fp(smiles)
 
-        return attach_fingerprint(data, fp), state, metadata
+        return element.replace(data=attach_fingerprint(data, fp))
 
     def _compute_rdkit_fp(self, smiles: str) -> jnp.ndarray:
         """Compute exact MACCS keys using RDKit.

@@ -8,6 +8,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 class TestSpectralSimilarityConfig:
@@ -22,7 +23,7 @@ class TestSpectralSimilarityConfig:
         assert config.n_bins == 1000
         assert config.embedding_dim == 200
         assert config.hidden_dims == (512, 256)
-        assert config.dropout_rate == 0.2
+        assert config.dropout_rate == 0.0
         assert config.min_mz == 0.0
         assert config.max_mz == 1000.0
 
@@ -35,6 +36,8 @@ class TestSpectralSimilarityConfig:
             embedding_dim=128,
             hidden_dims=(256, 128, 64),
             dropout_rate=0.1,
+            stochastic=True,
+            stream_name="dropout",
             min_mz=50.0,
             max_mz=2000.0,
         )
@@ -59,7 +62,7 @@ class TestDifferentiableSpectralSimilarity:
             n_bins=500,
             embedding_dim=64,
             hidden_dims=(128, 64),
-            dropout_rate=0.1,
+            dropout_rate=0.0,
         )
 
     @pytest.fixture
@@ -84,7 +87,7 @@ class TestDifferentiableSpectralSimilarity:
         spectra = jax.random.uniform(jax.random.PRNGKey(0), (n_spectra, 500))
 
         data = {"spectra": spectra}
-        result, state, metadata = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert "embeddings" in result
         assert result["embeddings"].shape == (n_spectra, 64)
@@ -96,7 +99,7 @@ class TestDifferentiableSpectralSimilarity:
         spectra_b = jax.random.uniform(jax.random.PRNGKey(1), (n_pairs, 500))
 
         data = {"spectra_a": spectra_a, "spectra_b": spectra_b}
-        result, state, metadata = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert "similarity_scores" in result
         assert result["similarity_scores"].shape == (n_pairs,)
@@ -110,7 +113,7 @@ class TestDifferentiableSpectralSimilarity:
 
         data = {"spectra_a": spectra, "spectra_b": spectra}
         operator.eval()  # Disable dropout
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Identical spectra should have very high similarity
         assert jnp.all(result["similarity_scores"] > 0.99)
@@ -120,7 +123,7 @@ class TestDifferentiableSpectralSimilarity:
         spectrum = jax.random.uniform(jax.random.PRNGKey(0), (1, 500))
 
         data = {"spectra": spectrum}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert result["embeddings"].shape == (1, 64)
 
@@ -130,7 +133,7 @@ class TestDifferentiableSpectralSimilarity:
         spectra = jax.random.uniform(jax.random.PRNGKey(0), (n_spectra, 500))
 
         data = {"spectra": spectra}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert result["embeddings"].shape == (n_spectra, 64)
 
@@ -142,7 +145,7 @@ class TestDifferentiableSpectralSimilarity:
         @nnx.value_and_grad
         def loss_fn(model):
             data = {"spectra_a": spectra_a, "spectra_b": spectra_b}
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return result["similarity_scores"].mean()
 
         loss, grads = loss_fn(operator)
@@ -158,7 +161,7 @@ class TestDifferentiableSpectralSimilarity:
         @nnx.value_and_grad
         def loss_fn(model):
             data = {"spectra_a": spectra_a, "spectra_b": spectra_b}
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return result["similarity_scores"].mean()
 
         _, grads = loss_fn(operator)
@@ -173,10 +176,10 @@ class TestDifferentiableSpectralSimilarity:
 
         @nnx.jit
         def apply_jit(model, data):
-            return model.apply(data, {}, None)
+            return model.apply(Element(data))
 
         data = {"spectra": spectra}
-        result, _, _ = apply_jit(operator, data)
+        result = apply_jit(operator, data).data
 
         assert result["embeddings"].shape == (10, 64)
 
@@ -187,14 +190,14 @@ class TestDifferentiableSpectralSimilarity:
 
         # Eval mode should be deterministic
         operator.eval()
-        result_eval1, _, _ = operator.apply(data, {}, None)
-        result_eval2, _, _ = operator.apply(data, {}, None)
+        result_eval1 = operator.apply(Element(data)).data
+        result_eval2 = operator.apply(Element(data)).data
         assert jnp.allclose(result_eval1["embeddings"], result_eval2["embeddings"])
 
         # Train mode with dropout may have variation (but small with low dropout rate)
         operator.train()
         # Just verify it runs without error
-        result_train, _, _ = operator.apply(data, {}, None)
+        result_train = operator.apply(Element(data)).data
         assert result_train["embeddings"].shape == (10, 64)
 
 
@@ -242,7 +245,7 @@ class TestFactoryFunction:
 
         # Test basic operation
         spectra = jax.random.uniform(jax.random.PRNGKey(0), (5, 500))
-        result, _, _ = operator.apply({"spectra": spectra}, {}, None)
+        result = operator.apply(Element({"spectra": spectra})).data
         assert result["embeddings"].shape == (5, 128)
 
     def test_create_with_defaults(self):

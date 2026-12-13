@@ -27,11 +27,12 @@ from artifex.generative_models.core.losses.divergence import gaussian_kl_diverge
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.constants import EPSILON
 from diffbio.core.base_operators import EncoderDecoderOperator
 from diffbio.operators._loss_balancing import LossBalancingMixin
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -241,12 +242,10 @@ class DifferentiableMultiOmicsVAE(LossBalancingMixin, EncoderDecoderOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Run the multi-omics VAE forward pass.
 
         Steps:
@@ -257,18 +256,18 @@ class DifferentiableMultiOmicsVAE(LossBalancingMixin, EncoderDecoderOperator):
             5. Compute ELBO = weighted recon + KL.
 
         Args:
-            data: Dictionary with ``<modality>_counts`` keys, each of shape
+            element: Input element with ``data``: Dictionary with ``<modality>_counts`` keys, each
+                of shape
                 (n_cells, modality_dim).
-            state: Operator state (passed through unchanged).
-            metadata: Operator metadata (passed through unchanged).
             key: The record's PRNG key; the joint latent sample is drawn from it.
             stats: Not used.
 
         Returns:
-            Tuple of (result_data, state, metadata) where result_data
+            Transformed Element where result_data
             contains the original inputs plus ``joint_latent``,
             ``<modality>_reconstructed``, and ``elbo_loss``.
         """
+        data = element.data
         n_modalities = len(self.config.modality_dims)
 
         # 1. Encode each modality ----------------------------------------
@@ -320,4 +319,4 @@ class DifferentiableMultiOmicsVAE(LossBalancingMixin, EncoderDecoderOperator):
         for i in range(n_modalities):
             result[self._output_key(i)] = reconstructions[i]
 
-        return result, state, metadata
+        return element.replace(data=result)

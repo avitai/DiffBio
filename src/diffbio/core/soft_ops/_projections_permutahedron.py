@@ -23,7 +23,7 @@ from jax.ops import segment_sum
 from diffbio.core.soft_ops._utils import validate_softness
 
 try:
-    import optimistix as optx
+    import optimistix as optx  # pyright: ignore[reportMissingImports]
 
     HAS_OPTIMISTIX = True
 except ImportError:

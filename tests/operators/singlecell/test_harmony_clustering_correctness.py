@@ -35,6 +35,7 @@ from diffbio.operators.singlecell import (
     SoftClusteringConfig,
     SoftKMeansClustering,
 )
+from datarax.core.element_batch import Element
 
 
 # -------------------------------------------------------------------
@@ -228,7 +229,7 @@ def _test_harmony(data: dict[str, Any]) -> dict[str, Any]:
     }
 
     start_time = time.time()
-    result, _, _ = harmony.apply(input_data, {}, None)
+    result = harmony.apply(Element(input_data)).data
     elapsed_ms = (time.time() - start_time) * 1000
 
     corrected = result["corrected_embeddings"]
@@ -246,7 +247,7 @@ def _test_harmony(data: dict[str, Any]) -> dict[str, Any]:
         inp: dict,
     ) -> jnp.ndarray:
         """Loss for gradient check on Harmony operator."""
-        res, _, _ = model.apply(inp, {}, None)
+        res = model.apply(Element(inp)).data
         return res["corrected_embeddings"].sum()
 
     grad_info = check_gradient_flow(loss_fn, harmony, input_data)
@@ -297,7 +298,7 @@ def _test_clustering(data: dict[str, Any]) -> dict[str, Any]:
     input_data = {"embeddings": data["embeddings"]}
 
     start_time = time.time()
-    result, _, _ = kmeans.apply(input_data, {}, None)
+    result = kmeans.apply(Element(input_data)).data
     elapsed_ms = (time.time() - start_time) * 1000
 
     assignments = result["cluster_assignments"]
@@ -310,7 +311,7 @@ def _test_clustering(data: dict[str, Any]) -> dict[str, Any]:
         inp: dict,
     ) -> jnp.ndarray:
         """Loss for gradient check on clustering operator."""
-        res, _, _ = model.apply(inp, {}, None)
+        res = model.apply(Element(inp)).data
         return res["cluster_assignments"].sum()
 
     grad_info = check_gradient_flow(loss_fn, kmeans, input_data)

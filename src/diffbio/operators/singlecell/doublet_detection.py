@@ -30,13 +30,14 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.constants import DISTANCE_MASK_SENTINEL
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import EncoderDecoderOperator
 from diffbio.core.graph_utils import compute_pairwise_distances
 from diffbio.operators._count_vae import CountVAEBackboneMixin
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -239,12 +240,10 @@ class DifferentiableDoubletScorer(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply doublet detection to single-cell count data.
 
         Implements Scrublet's Bayesian k-NN likelihood-ratio scoring:
@@ -257,15 +256,13 @@ class DifferentiableDoubletScorer(OperatorModule):
            ``Ld = q * rho / r / (1 - rho - q*(1 - rho - rho/r))``
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: The record's PRNG key; the synthetic doublet pairs are drawn from it.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - ``"counts"``: Original counts
@@ -274,6 +271,7 @@ class DifferentiableDoubletScorer(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
         n_cells = counts.shape[0]
         config = self.config
@@ -328,7 +326,7 @@ class DifferentiableDoubletScorer(OperatorModule):
             "predicted_doublets": predicted_doublets,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 # =============================================================================
@@ -549,12 +547,10 @@ class DifferentiableSoloDetector(CountVAEBackboneMixin, EncoderDecoderOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply Solo-style VAE doublet detection.
 
         Steps:
@@ -566,15 +562,13 @@ class DifferentiableSoloDetector(CountVAEBackboneMixin, EncoderDecoderOperator):
             6. Return probabilities, labels, and latent for real cells only
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: The record's PRNG key; the synthetic doublet pairs are drawn from it.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - ``"counts"``: Original counts
@@ -584,6 +578,7 @@ class DifferentiableSoloDetector(CountVAEBackboneMixin, EncoderDecoderOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
         n_cells = counts.shape[0]
         config = self.config
@@ -616,4 +611,4 @@ class DifferentiableSoloDetector(CountVAEBackboneMixin, EncoderDecoderOperator):
             "latent": z_real,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

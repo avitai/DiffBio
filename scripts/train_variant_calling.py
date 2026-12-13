@@ -10,6 +10,7 @@ from flax import nnx
 
 from diffbio.pipelines import create_cnn_variant_pipeline
 from diffbio.utils.training import create_realistic_training_data
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ def evaluate(
     all_labels = []
 
     for inp, tgt in zip(inputs, targets):
-        result, _, _ = pipeline.apply(inp, {}, None)
+        result = pipeline.apply(Element(inp)).data
         preds = jnp.argmax(result["probabilities"], axis=-1)
         all_preds.append(preds)
         all_labels.append(tgt["labels"])
@@ -147,7 +148,7 @@ def main() -> None:
         for inp, tgt in zip(train_inputs, train_targets):
 
             def compute_loss(model: nnx.Module) -> jnp.ndarray:
-                result, _, _ = model.apply(inp, {}, None)
+                result = model.apply(Element(inp)).data
                 return weighted_cross_entropy_loss(result["logits"], tgt["labels"])
 
             loss, grads = nnx.value_and_grad(compute_loss)(pipeline)
@@ -205,7 +206,7 @@ def main() -> None:
 
     # Sample analysis
     print("\n\n=== Sample Analysis ===")
-    result, _, _ = pipeline.apply(val_inputs[0], {}, None)
+    result = pipeline.apply(Element(val_inputs[0])).data
     probs = result["probabilities"]
     preds = jnp.argmax(probs, axis=-1)
     true_labels = val_targets[0]["labels"]

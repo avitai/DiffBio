@@ -13,6 +13,7 @@ from diffbio.operators.singlecell.stochastic_gate_selector import (
     StochasticGateSelectorConfig,
     l0_penalty,
 )
+from datarax.core.element_batch import Element
 
 _SIGMA = 0.5
 
@@ -47,7 +48,7 @@ def _operator(
 def _apply(
     operator: StochasticGateSelector, features: jnp.ndarray, key: jax.Array | None = None
 ) -> dict:
-    return operator.apply({"features": features}, {}, None, key)[0]
+    return operator.apply(Element({"features": features}), key).data
 
 
 # --- Deterministic (eval) gate ---------------------------------------------------
@@ -110,7 +111,7 @@ def test_gradient_flows_to_mu_from_features() -> None:
     features = _features(6, 12, 5)
 
     def loss_fn(op: StochasticGateSelector) -> jax.Array:
-        return op.apply({"features": features}, {}, None)[0]["features"].sum()
+        return op.apply(Element({"features": features})).data["features"].sum()
 
     grad = nnx.grad(loss_fn)(operator).mu.value
     assert jnp.all(jnp.isfinite(grad))
@@ -122,7 +123,7 @@ def test_l0_penalty_gradient_pushes_mu_down() -> None:
     operator = _operator(12, stochastic=False, mu_init=0.5)
 
     def penalty_fn(op: StochasticGateSelector) -> jax.Array:
-        return op.apply({"features": _features(4, 12, 6)}, {}, None)[0]["l0_penalty"]
+        return op.apply(Element({"features": _features(4, 12, 6)})).data["l0_penalty"]
 
     grad = nnx.grad(penalty_fn)(operator).mu.value
     assert jnp.all(grad > 0.0)

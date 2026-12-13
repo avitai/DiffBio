@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
+from datarax.core.data_source import DataSourceModule, RecordIdentity
 from flax import nnx
 
 
@@ -18,6 +18,11 @@ class MockDataSource(DataSourceModule):
     Wraps a list of elements and provides DataSourceModule interface
     with indexing, length, and iteration support.
     """
+
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
 
     _data: list = nnx.data()
 

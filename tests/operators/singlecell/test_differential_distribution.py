@@ -15,6 +15,7 @@ from diffbio.operators.singlecell.differential_distribution import (
     DifferentiableDifferentialDistribution,
     DifferentialDistributionConfig,
 )
+from datarax.core.element_batch import Element
 
 N_CELLS = 40
 N_GENES = 20
@@ -75,7 +76,7 @@ class TestDifferentialDistribution:
     ) -> None:
         """Test that apply returns expected output keys."""
         op = DifferentiableDifferentialDistribution(default_config, rngs=rngs)
-        result, state, metadata = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
 
         expected_keys = {
             "counts",
@@ -94,7 +95,7 @@ class TestDifferentialDistribution:
     ) -> None:
         """Test correct shapes for all outputs."""
         op = DifferentiableDifferentialDistribution(default_config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
 
         assert result["ks_statistics"].shape == (N_GENES,)
         assert result["pattern_logits"].shape == (N_GENES, N_PATTERNS)
@@ -108,7 +109,7 @@ class TestDifferentialDistribution:
     ) -> None:
         """KS statistics should be in [0, 1] range."""
         op = DifferentiableDifferentialDistribution(default_config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
 
         ks_stats = result["ks_statistics"]
         assert jnp.all(ks_stats >= 0.0)
@@ -123,7 +124,7 @@ class TestDifferentialDistribution:
     ) -> None:
         """Pattern labels should be in [0, n_patterns) range."""
         op = DifferentiableDifferentialDistribution(default_config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
 
         labels = result["pattern_labels"]
         assert jnp.all(labels >= 0)
@@ -135,14 +136,12 @@ class TestDifferentialDistribution:
         default_config: DifferentialDistributionConfig,
         sample_data: dict,
     ) -> None:
-        """State and metadata should be passed through unchanged."""
+        """Element state should be passed through unchanged."""
         op = DifferentiableDifferentialDistribution(default_config, rngs=rngs)
         in_state = {"key": "value"}
-        in_meta = {"info": 42}
-        _, out_state, out_meta = op.apply(sample_data, in_state, in_meta)
+        out = op.apply(Element(sample_data, state=in_state))
 
-        assert out_state is in_state
-        assert out_meta is in_meta
+        assert out.state is in_state
 
 
 class TestKnownPatterns:
@@ -166,7 +165,7 @@ class TestKnownPatterns:
         )
         op = DifferentiableDifferentialDistribution(config, rngs=rngs)
         data = {"counts": counts, "condition_labels": condition_labels}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         # KS statistic should be high for clearly shifted distributions
         ks_stats = result["ks_statistics"]
@@ -187,7 +186,7 @@ class TestKnownPatterns:
         )
         op = DifferentiableDifferentialDistribution(config, rngs=rngs)
         data = {"counts": counts, "condition_labels": condition_labels}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         # KS statistic should be relatively low for identical distributions
         ks_stats = result["ks_statistics"]
@@ -208,7 +207,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableDifferentialDistribution) -> jax.Array:
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.mean(result["ks_statistics"])
 
         loss, grads = loss_fn(op)
@@ -227,7 +226,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableDifferentialDistribution) -> jax.Array:
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.mean(result["pattern_logits"])
 
         loss, grads = loss_fn(op)
@@ -247,7 +246,7 @@ class TestGradientFlow:
 
         def loss_fn(c: jax.Array) -> jax.Array:
             data = {"counts": c, "condition_labels": condition_labels}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return jnp.sum(result["ks_statistics"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -269,9 +268,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data: dict, state: dict) -> tuple[dict, dict, dict[str, Any] | None]:
-            return op.apply(data, state, None)
+            return op.apply(Element(data, state=state))
 
-        result, _, _ = jit_apply(sample_data, {})
+        result = (jit_apply(sample_data, {})).data
+
         assert jnp.all(jnp.isfinite(result["ks_statistics"]))
         assert jnp.all(jnp.isfinite(result["pattern_logits"]))
 
@@ -287,7 +287,7 @@ class TestJITCompatibility:
         @jax.jit
         @nnx.value_and_grad
         def jit_loss(model: DifferentiableDifferentialDistribution) -> jax.Array:
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.mean(result["ks_statistics"])
 
         loss, grads = jit_loss(op)
@@ -311,7 +311,7 @@ class TestEdgeCases:
         )
         op = DifferentiableDifferentialDistribution(config, rngs=rngs)
         data = {"counts": counts, "condition_labels": condition_labels}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         ks_stats = result["ks_statistics"]
         # With identical values in both conditions, KS should be very small
@@ -328,7 +328,7 @@ class TestEdgeCases:
         )
         op = DifferentiableDifferentialDistribution(config, rngs=rngs)
         data = {"counts": counts, "condition_labels": condition_labels}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assert result["ks_statistics"].shape == (n_genes,)
         assert result["pattern_logits"].shape == (n_genes, N_PATTERNS)
@@ -351,7 +351,7 @@ class TestEdgeCases:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableDifferentialDistribution) -> jax.Array:
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return jnp.mean(result["ks_statistics"])
 
         _, grads = loss_fn(op)

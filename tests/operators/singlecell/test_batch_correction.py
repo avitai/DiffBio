@@ -13,6 +13,7 @@ from diffbio.operators.singlecell.batch_correction import (
     DifferentiableHarmony,
     BatchCorrectionConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestBatchCorrectionConfig:
@@ -76,7 +77,7 @@ class TestDifferentiableHarmony:
         """Test that output contains corrected embeddings."""
         op = DifferentiableHarmony(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "corrected_embeddings" in transformed
         assert transformed["corrected_embeddings"].shape == (200, 50)
@@ -85,7 +86,7 @@ class TestDifferentiableHarmony:
         """Test that correction preserves embedding dimension."""
         op = DifferentiableHarmony(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert transformed["corrected_embeddings"].shape == sample_data["embeddings"].shape
 
@@ -93,7 +94,7 @@ class TestDifferentiableHarmony:
         """Test that output contains cluster assignments."""
         op = DifferentiableHarmony(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "cluster_assignments" in transformed
         assert transformed["cluster_assignments"].shape[0] == 200
@@ -102,7 +103,7 @@ class TestDifferentiableHarmony:
         """Test that output values are finite."""
         op = DifferentiableHarmony(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert jnp.isfinite(transformed["corrected_embeddings"]).all()
 
@@ -130,7 +131,7 @@ class TestGradientFlow:
 
         def loss_fn(emb):
             data = {"embeddings": emb, "batch_labels": batch_labels}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["corrected_embeddings"].sum()
 
         grad = jax.grad(loss_fn)(embeddings)
@@ -151,7 +152,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["corrected_embeddings"].sum()
 
         loss, grads = loss_fn(op)
@@ -184,9 +185,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["corrected_embeddings"]).all()
 
 
@@ -208,7 +210,7 @@ class TestEdgeCases:
         batch_labels = jnp.zeros(50, dtype=jnp.int32)
         data = {"embeddings": embeddings, "batch_labels": batch_labels}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["corrected_embeddings"]).all()
 
     def test_many_batches(self, rngs):
@@ -227,7 +229,7 @@ class TestEdgeCases:
         batch_labels = jax.random.randint(subkey, (100,), 0, 10)
         data = {"embeddings": embeddings, "batch_labels": batch_labels}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["corrected_embeddings"]).all()
 
     def test_few_cells(self, rngs):
@@ -246,5 +248,5 @@ class TestEdgeCases:
         batch_labels = jax.random.randint(subkey, (10,), 0, 2)
         data = {"embeddings": embeddings, "batch_labels": batch_labels}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["corrected_embeddings"]).all()

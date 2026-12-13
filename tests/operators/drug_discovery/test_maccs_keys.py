@@ -7,6 +7,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 class TestMACCSConfigImport:
@@ -99,14 +100,14 @@ class TestMACCSKeysOperator:
 
     def test_output_shape(self, operator, sample_data):
         """Test that output has correct shape (166 bits)."""
-        result, state, metadata = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
 
         assert "fingerprint" in result
         assert result["fingerprint"].shape == (166,)
 
     def test_output_values_in_range(self, operator, sample_data):
         """Test that fingerprint values are in [0, 1] for differentiable mode."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
 
         fingerprint = result["fingerprint"]
         assert jnp.all(fingerprint >= 0.0)
@@ -114,14 +115,14 @@ class TestMACCSKeysOperator:
 
     def test_output_finite(self, operator, sample_data):
         """Test that outputs are finite."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
 
         fingerprint = result["fingerprint"]
         assert jnp.all(jnp.isfinite(fingerprint))
 
     def test_preserves_input_data(self, operator, sample_data):
         """Test that input data is preserved in output."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
 
         assert "node_features" in result
         assert jnp.allclose(result["node_features"], sample_data["node_features"])
@@ -162,7 +163,7 @@ class TestMACCSKeysDifferentiability:
                 "adjacency": adjacency,
                 "node_mask": node_mask,
             }
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return jnp.sum(result["fingerprint"])
 
         # Should not raise
@@ -199,7 +200,7 @@ class TestMACCSKeysJIT:
                 "adjacency": adj,
                 "node_mask": mask,
             }
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result["fingerprint"]
 
         # Should not raise
@@ -234,12 +235,12 @@ class TestMACCSKeysTemperature:
         # High temperature (softer)
         config_high = MACCSKeysConfig(temperature=2.0, in_features=4)
         op_high = MACCSKeysOperator(config_high, rngs=nnx.Rngs(42))
-        result_high, _, _ = op_high.apply(data, {}, None)
+        result_high = op_high.apply(Element(data)).data
 
         # Low temperature (sharper)
         config_low = MACCSKeysConfig(temperature=0.1, in_features=4)
         op_low = MACCSKeysOperator(config_low, rngs=nnx.Rngs(42))
-        result_low, _, _ = op_low.apply(data, {}, None)
+        result_low = op_low.apply(Element(data)).data
 
         # Lower temperature should have more extreme values (closer to 0 or 1)
         fp_high = result_high["fingerprint"]

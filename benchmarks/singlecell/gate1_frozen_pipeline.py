@@ -28,6 +28,7 @@ from diffbio.pipelines.joint_preprocessing import (
     JointPreprocessingPipelineConfig,
 )
 from diffbio.sources.immune_human import ImmuneHumanConfig, ImmuneHumanSource
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def pipeline_frozen_features(
         n_components=n_components,
     )
     pipeline = JointPreprocessingPipeline(config, rngs=nnx.Rngs(seed))
-    output, _, _ = pipeline.apply({"counts": jnp.asarray(counts_array)}, {}, None)
+    output = pipeline.apply(Element({"counts": jnp.asarray(counts_array)})).data
     return np.asarray(output["embeddings"], dtype=np.float32)
 
 

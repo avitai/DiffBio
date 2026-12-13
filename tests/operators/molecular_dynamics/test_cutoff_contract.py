@@ -14,6 +14,7 @@ from diffbio.operators.molecular_dynamics.primitives import (
     create_displacement_fn,
     create_energy_fn,
 )
+from datarax.core.element_batch import Element
 
 
 def _pair(distance: float) -> jax.Array:
@@ -54,7 +55,7 @@ def test_lennard_jones_switch_agrees_with_upstream() -> None:
         )
         positions = _pair(2.5)
         operator = create_force_field(sigma=2.0, r_onset=1.0, r_cutoff=1.5)
-        result, _, _ = operator.apply({"positions": positions}, {}, None)
+        result = operator.apply(Element({"positions": positions})).data
         assert float(result["energy"]) == pytest.approx(float(direct(positions)), rel=1e-12)
         assert jnp.allclose(result["forces"], -jax.grad(direct)(positions), rtol=1e-12, atol=0.0)
 
@@ -109,9 +110,9 @@ def test_verlet_factory_uses_the_requested_cutoff() -> None:
         integrator = create_verlet_integrator(
             n_steps=1, dt=0.01, box_size=None, r_onset=1.0, r_cutoff=1.5
         )
-        result, _, _ = integrator.apply(
-            {"positions": positions, "velocities": jnp.zeros_like(positions)}, {}, None
-        )
+        result = integrator.apply(
+            Element({"positions": positions, "velocities": jnp.zeros_like(positions)})
+        ).data
         assert jnp.array_equal(result["positions"], positions)
         assert jnp.array_equal(result["velocities"], jnp.zeros_like(positions))
 
@@ -202,9 +203,9 @@ def test_morse_integrator_uses_configured_width() -> None:
         integrator = create_integrator(
             potential_type="morse", alpha=2.0, n_steps=1, box_size=None, dt=dt
         )
-        forces, _, _ = force_field.apply({"positions": positions}, {}, None)
+        forces = force_field.apply(Element({"positions": positions})).data
         expected = positions + 0.5 * dt**2 * forces["forces"]
-        evolved, _, _ = integrator.apply(
-            {"positions": positions, "velocities": jnp.zeros_like(positions)}, {}, None
-        )
+        evolved = integrator.apply(
+            Element({"positions": positions, "velocities": jnp.zeros_like(positions)})
+        ).data
         assert jnp.allclose(evolved["positions"], expected, rtol=1e-12, atol=1e-15)

@@ -8,6 +8,7 @@ import flax.nnx as nnx
 import jax
 import jax.numpy as jnp
 import pytest
+from datarax.core.element_batch import Element
 
 
 class TestDEPipelineConfig:
@@ -114,7 +115,7 @@ class TestDifferentialExpressionPipeline:
         )
 
         data = {"counts": counts, "design": design}
-        result, state, metadata = pipeline.apply(data, {}, None)
+        result = pipeline.apply(Element(data)).data
 
         assert "log_fold_change" in result
         assert "p_values" in result
@@ -142,7 +143,7 @@ class TestDifferentialExpressionPipeline:
         ).astype(jnp.float32)
 
         data = {"counts": counts, "design": design}
-        result, _, _ = pipeline.apply(data, {}, None)
+        result = pipeline.apply(Element(data)).data
 
         p_values = result["p_values"]
         assert jnp.all(p_values >= 0.0)
@@ -166,7 +167,7 @@ class TestDifferentialExpressionPipeline:
         ).astype(jnp.float32)
 
         data = {"counts": counts, "design": design}
-        result, _, _ = pipeline.apply(data, {}, None)
+        result = pipeline.apply(Element(data)).data
 
         assert jnp.all(jnp.isfinite(result["log_fold_change"]))
         assert jnp.all(jnp.isfinite(result["p_values"]))
@@ -191,7 +192,7 @@ class TestDifferentialExpressionPipeline:
         extra_data = jnp.array([1.0, 2.0, 3.0])
 
         data = {"counts": counts, "design": design, "extra": extra_data}
-        result, _, _ = pipeline.apply(data, {}, None)
+        result = pipeline.apply(Element(data)).data
 
         assert "extra" in result
         assert jnp.allclose(result["extra"], extra_data)
@@ -221,7 +222,7 @@ class TestDEPipelineDifferentiability:
 
         def loss_fn(pipe, counts, design):
             data = {"counts": counts, "design": design}
-            result, _, _ = pipe.apply(data, {}, None)
+            result = pipe.apply(Element(data)).data
             return result["log_fold_change"].sum()
 
         n_samples = 10
@@ -252,7 +253,7 @@ class TestDEPipelineDifferentiability:
 
         def loss_fn(counts, design):
             data = {"counts": counts, "design": design}
-            result, _, _ = pipeline.apply(data, {}, None)
+            result = pipeline.apply(Element(data)).data
             # Use predicted mean for loss to ensure gradient flow
             return result["predicted_mean"].sum()
 
@@ -300,7 +301,7 @@ class TestDEPipelineJITCompatibility:
         @jax.jit
         def jit_apply(counts, design):
             data = {"counts": counts, "design": design}
-            result, _, _ = pipeline.apply(data, {}, None)
+            result = pipeline.apply(Element(data)).data
             return result["log_fold_change"]
 
         n_samples = 10
@@ -361,7 +362,7 @@ class TestSizeFactor:
         ).astype(jnp.float32)
 
         data = {"counts": counts, "design": design}
-        result, _, _ = pipeline.apply(data, {}, None)
+        result = pipeline.apply(Element(data)).data
 
         if "size_factors" in result:
             assert jnp.all(result["size_factors"] > 0)

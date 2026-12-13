@@ -16,6 +16,7 @@ from diffbio.operators.variant.cnn_classifier import (
     CNNVariantClassifierConfig,
 )
 from tests.fixtures.datarax_batching import assert_batched_training_differentiates
+from datarax.core.element_batch import Element
 
 
 class TestCNNVariantClassifierConfig:
@@ -104,7 +105,7 @@ class TestCNNVariantClassifier:
         )
         data = {"pileup_image": pileup}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
 
         # Output should have class probabilities
         assert "class_probs" in transformed
@@ -120,7 +121,7 @@ class TestCNNVariantClassifier:
         )
         data = {"pileup_image": pileup}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
 
         prob_sum = jnp.sum(transformed["class_probs"], axis=-1)
         assert jnp.allclose(prob_sum, 1.0, atol=1e-5)
@@ -136,7 +137,7 @@ class TestCNNVariantClassifier:
         )
         data = {"pileup_image": pileup}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
 
         assert transformed["class_probs"].shape == (batch_size, small_config.num_classes)
 
@@ -150,7 +151,7 @@ class TestCNNVariantClassifier:
         )
         data = {"pileup_image": pileup}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
 
         assert "logits" in transformed
         assert transformed["logits"].shape == (1, small_config.num_classes)
@@ -181,7 +182,7 @@ class TestGradientFlow:
 
         def loss_fn(image):
             data = {"pileup_image": image}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["class_probs"][:, 0].sum()
 
         grad = jax.grad(loss_fn)(pileup)
@@ -202,7 +203,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["class_probs"][:, 0].sum()
 
         loss, grads = loss_fn(op)
@@ -238,9 +239,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["class_probs"]).all()
 
 
@@ -348,7 +350,7 @@ class TestEdgeCases:
         pileup = jax.random.uniform(key, (1, 32, 64, 6))
         data = {"pileup_image": pileup}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["class_probs"]).all()
 
     def test_deep_network(self, rngs):
@@ -366,7 +368,7 @@ class TestEdgeCases:
         pileup = jax.random.uniform(key, (1, 64, 128, 6))
         data = {"pileup_image": pileup}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["class_probs"]).all()
 
     def test_binary_classification(self, rngs):
@@ -385,5 +387,5 @@ class TestEdgeCases:
         pileup = jax.random.uniform(key, (1, 32, 64, 6))
         data = {"pileup_image": pileup}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["class_probs"].shape == (1, 2)

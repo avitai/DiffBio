@@ -16,6 +16,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 import jax
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -69,18 +70,14 @@ class RenameField(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Move ``data[source]`` to ``data[target]`` and drop the source key.
 
         Args:
-            data: Dictionary that must contain the ``source`` key.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary that must contain the ``source`` key.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -91,10 +88,11 @@ class RenameField(OperatorModule):
         Raises:
             KeyError: If the ``source`` key is absent from ``data``.
         """
+        data = element.data
         del key, stats
         config: RenameFieldConfig = self.config
         if config.source not in data:
             raise KeyError(f"RenameField source key {config.source!r} not found in data")
         output_data = {key: value for key, value in data.items() if key != config.source}
         output_data[config.target] = data[config.source]
-        return output_data, state, metadata
+        return element.replace(data=output_data)

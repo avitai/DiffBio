@@ -14,6 +14,7 @@ from diffbio.operators.alignment.soft_msa import (
     SoftProgressiveMSA,
     SoftProgressiveMSAConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestSoftProgressiveMSAConfig:
@@ -84,7 +85,7 @@ class TestSoftProgressiveMSA:
         """Test that output contains aligned sequences."""
         op = SoftProgressiveMSA(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_sequences, {}, None, None)
+        transformed = op.apply(Element(sample_sequences), None).data
 
         assert "aligned_sequences" in transformed
         # Aligned sequences should have same batch size
@@ -94,7 +95,7 @@ class TestSoftProgressiveMSA:
         """Test that output contains alignment scores."""
         op = SoftProgressiveMSA(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_sequences, {}, None, None)
+        transformed = op.apply(Element(sample_sequences), None).data
 
         assert "alignment_scores" in transformed
 
@@ -102,7 +103,7 @@ class TestSoftProgressiveMSA:
         """Test that output contains guide tree distances."""
         op = SoftProgressiveMSA(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_sequences, {}, None, None)
+        transformed = op.apply(Element(sample_sequences), None).data
 
         assert "pairwise_distances" in transformed
         # Should be (n_sequences, n_sequences)
@@ -112,7 +113,7 @@ class TestSoftProgressiveMSA:
         """Test that outputs are finite."""
         op = SoftProgressiveMSA(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_sequences, {}, None, None)
+        transformed = op.apply(Element(sample_sequences), None).data
 
         assert jnp.isfinite(transformed["aligned_sequences"]).all()
         assert jnp.isfinite(transformed["pairwise_distances"]).all()
@@ -144,7 +145,7 @@ class TestGradientFlow:
 
         def loss_fn(seqs):
             data = {"sequences": seqs}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return jnp.sum(transformed["pairwise_distances"] ** 2)
 
         grad = jax.grad(loss_fn)(sequences)
@@ -169,7 +170,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["pairwise_distances"] ** 2) + jnp.sum(
                 transformed["consensus_profile"] ** 2
             )
@@ -212,9 +213,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["aligned_sequences"]).all()
 
 
@@ -236,7 +238,7 @@ class TestEdgeCases:
         sequences = jax.nn.one_hot(indices, 4).astype(jnp.float32)
 
         data = {"sequences": sequences}
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["aligned_sequences"]).all()
 
     def test_different_temperature(self, rngs):
@@ -255,5 +257,5 @@ class TestEdgeCases:
             sequences = jax.nn.one_hot(indices, 4).astype(jnp.float32)
 
             data = {"sequences": sequences}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             assert jnp.isfinite(transformed["aligned_sequences"]).all()

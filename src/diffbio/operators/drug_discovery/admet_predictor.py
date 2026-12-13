@@ -31,6 +31,7 @@ from diffbio.operators.drug_discovery._graph_utils import (
 )
 from diffbio.operators.drug_discovery.primitives import DEFAULT_ATOM_FEATURES, DEFAULT_BOND_FEATURES
 from diffbio.utils.nn_utils import ARTIFEX_RELU_MLP_KWARGS
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -213,22 +214,18 @@ class ADMETPredictor(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Predict ADMET properties from molecular graph.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - node_features: (num_nodes, num_features) atom features
                 - adjacency: (num_nodes, num_nodes) adjacency matrix
                 - edge_features: Optional (num_nodes, num_nodes, num_edge_features)
                 - node_mask: (num_nodes,) mask for valid nodes
-            state: Per-element state (passed through).
-            metadata: Optional metadata.
             key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
                 dropout is off.
             stats: Optional statistics dictionary.
@@ -239,6 +236,7 @@ class ADMETPredictor(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        data = element.data
         del stats  # Unused
 
         rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
@@ -252,7 +250,7 @@ class ADMETPredictor(OperatorModule):
 
         h = graph_repr
         if self.ffn_backbone is not None:
-            ffn_output = self.ffn_backbone(h)
+            ffn_output = self.ffn_backbone(h, rngs=rngs)
             if isinstance(ffn_output, tuple):
                 raise TypeError("ADMETPredictor shared FFN must return a single tensor output.")
             h = ffn_output
@@ -280,7 +278,7 @@ class ADMETPredictor(OperatorModule):
             "graph_representation": graph_repr,
         }
 
-        return result, state, metadata
+        return element.replace(data=result)
 
 
 def create_admet_predictor(

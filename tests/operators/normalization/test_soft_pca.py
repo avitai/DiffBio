@@ -12,6 +12,7 @@ from diffbio.operators.normalization.soft_pca import (
     SoftComponentSelection,
     SoftComponentSelectionConfig,
 )
+from datarax.core.element_batch import Element
 
 
 def _decreasing_eigenvalues(k: int) -> np.ndarray:
@@ -32,7 +33,7 @@ def _operator(
 
 def _gate(operator: SoftComponentSelection) -> np.ndarray:
     projection = jnp.ones((1, operator.cumulative_variance.shape[0]))
-    gated, _, _ = operator.apply({"projection": projection}, {}, None)
+    gated = operator.apply(Element({"projection": projection})).data
     return np.asarray(gated["projection"])[0]
 
 
@@ -77,7 +78,7 @@ def test_higher_coverage_keeps_more_components() -> None:
 def test_output_shape_is_preserved() -> None:
     operator = _operator(10)
     projection = jnp.asarray(np.random.default_rng(0).normal(size=(7, 10)).astype(np.float32))
-    gated, _, _ = operator.apply({"projection": projection}, {}, None)
+    gated = operator.apply(Element({"projection": projection})).data
     assert gated["projection"].shape == (7, 10)
 
 
@@ -104,7 +105,7 @@ def test_gradient_flows_to_coverage_only() -> None:
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        gated, _, _ = model.apply({"projection": jnp.ones((3, 10))}, {}, None)
+        gated = model.apply(Element({"projection": jnp.ones((3, 10))})).data
         return jnp.sum(gated["projection"])
 
     grads = jax.grad(loss)(params)
@@ -129,6 +130,6 @@ def test_operator_is_nnx_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: SoftComponentSelection, matrix: jnp.ndarray) -> jnp.ndarray:
-        return module.apply({"projection": matrix}, {}, None)[0]["projection"]
+        return module.apply(Element({"projection": matrix})).data["projection"]
 
     assert run(operator, projection).shape == (5, 8)

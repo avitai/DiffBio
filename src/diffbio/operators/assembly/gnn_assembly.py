@@ -23,7 +23,7 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from datarax.core.operator import require_key
 
@@ -32,6 +32,7 @@ from diffbio.core import soft_ops
 from diffbio.core.base_operators import GraphOperator
 from diffbio.core.gnn_components import GraphAttentionBlock
 from diffbio.utils.nn_utils import init_learnable_param
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -192,27 +193,23 @@ class GNNAssemblyNavigator(GraphOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply GNN assembly navigation.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "node_features": Node features (n_nodes, node_features)
                 - "edge_index": Edge indices (2, n_edges)
                 - "edge_features": Edge features (n_edges, edge_features)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: This record's PRNG key. A stochastic config draws the attention dropout from it;
                 in eval mode dropout is off.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "node_features": Original node features
@@ -225,6 +222,7 @@ class GNNAssemblyNavigator(GraphOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         node_features = data["node_features"]
         edge_index = data["edge_index"]
         edge_features = data["edge_features"]
@@ -258,4 +256,4 @@ class GNNAssemblyNavigator(GraphOperator):
             "path_confidence": path_confidence,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

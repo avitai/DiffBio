@@ -30,6 +30,7 @@ from diffbio.operators.foundation_models import (
     TransformerSequenceEncoderConfig,
 )
 from diffbio.sequences.dna import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -209,7 +210,7 @@ class SequenceClassificationBenchmark(DiffBioBenchmark):
             ),
             rngs=nnx.Rngs(42),
         )
-        result, _, _ = encoder.apply({"sequence": one_hot_sequences}, {}, None)
+        result = encoder.apply(Element({"sequence": one_hot_sequences})).data
         return jnp.asarray(result["embeddings"], dtype=jnp.float32), {
             "foundation_model": result["foundation_model"]
         }
@@ -279,13 +280,13 @@ class SequenceClassificationBenchmark(DiffBioBenchmark):
             if (step + 1) % max(1, n_train_steps // 4) == 0:
                 logger.info("  step %d/%d loss=%.4f", step + 1, n_train_steps, float(train_loss))
 
-        result, _, _ = probe.apply({"embeddings": test_embeddings}, {}, None)
+        result = probe.apply(Element({"embeddings": test_embeddings})).data
         predicted_labels = np.asarray(result["predicted_labels"], dtype=np.int32)
         quality = compute_sequence_classification_metrics(test_labels, predicted_labels)
         quality["train_loss"] = float(train_loss)
 
         def loss_fn(model: LinearEmbeddingProbe, batch_data: dict[str, Any]) -> jnp.ndarray:
-            batch_result, _, _ = model.apply(batch_data, {}, None)
+            batch_result = model.apply(Element(batch_data)).data
             log_probs = jax.nn.log_softmax(batch_result["logits"], axis=-1)
             return -jnp.mean(log_probs[jnp.arange(train_labels.shape[0]), train_labels])
 
@@ -295,7 +296,7 @@ class SequenceClassificationBenchmark(DiffBioBenchmark):
             "input_data": {"embeddings": train_embeddings},
             "loss_fn": loss_fn,
             "n_items": int(test_embeddings.shape[0]),
-            "iterate_fn": lambda: probe.apply({"embeddings": test_embeddings}, {}, None),
+            "iterate_fn": lambda: probe.apply(Element({"embeddings": test_embeddings})),
             "task_name": self.task_spec.task_name,
             "result_data": result_data,
             "dataset_info": {

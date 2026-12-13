@@ -23,10 +23,11 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
 from substrax.rng import key_from
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -223,29 +224,25 @@ class DifferentiableDuplicateWeighting(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply duplicate weighting to sequence data.
 
         For single sequences, returns weight=1.0.
         For batched sequences, computes uniqueness-based weights.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "sequence": One-hot encoded sequence (length, alphabet_size)
                               or batch (batch, length, alphabet_size)
                 - "quality_scores": Quality scores (length,) or (batch, length)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "sequence": Original sequence (unchanged)
@@ -255,6 +252,7 @@ class DifferentiableDuplicateWeighting(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         sequence = data["sequence"]
         quality_scores = data["quality_scores"]
 
@@ -287,7 +285,7 @@ class DifferentiableDuplicateWeighting(TemperatureOperator):
             "embedding": embedding,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
     def apply_batch(
         self,

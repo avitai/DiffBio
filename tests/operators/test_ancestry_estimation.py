@@ -8,6 +8,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 class TestAncestryEstimatorConfig:
@@ -22,7 +23,7 @@ class TestAncestryEstimatorConfig:
         assert config.n_populations == 5
         assert config.hidden_dims == (128, 64)
         assert config.temperature == 1.0
-        assert config.dropout_rate == 0.1
+        assert config.dropout_rate == 0.0
 
     def test_custom_config(self):
         """Test custom configuration values."""
@@ -34,6 +35,8 @@ class TestAncestryEstimatorConfig:
             hidden_dims=(256, 128, 64),
             temperature=0.5,
             dropout_rate=0.2,
+            stochastic=True,
+            stream_name="dropout",
         )
         assert config.n_snps == 50000
         assert config.n_populations == 10
@@ -55,7 +58,7 @@ class TestAncestryEstimator:
             n_populations=3,
             hidden_dims=(32, 16),
             temperature=1.0,
-            dropout_rate=0.1,
+            dropout_rate=0.0,
         )
 
     @pytest.fixture
@@ -84,7 +87,7 @@ class TestAncestryEstimator:
 
     def test_output_shapes(self, estimator, sample_data, config):
         """Test output tensor shapes."""
-        result, _, _ = estimator.apply(sample_data, {}, None)
+        result = estimator.apply(Element(sample_data)).data
 
         n_samples = sample_data["genotypes"].shape[0]
 
@@ -102,7 +105,7 @@ class TestAncestryEstimator:
 
     def test_ancestry_proportions_sum_to_one(self, estimator, sample_data):
         """Test that ancestry proportions sum to 1 for each sample."""
-        result, _, _ = estimator.apply(sample_data, {}, None)
+        result = estimator.apply(Element(sample_data)).data
 
         proportions = result["ancestry_proportions"]
         sums = jnp.sum(proportions, axis=-1)
@@ -111,7 +114,7 @@ class TestAncestryEstimator:
 
     def test_ancestry_proportions_non_negative(self, estimator, sample_data):
         """Test that ancestry proportions are non-negative."""
-        result, _, _ = estimator.apply(sample_data, {}, None)
+        result = estimator.apply(Element(sample_data)).data
 
         proportions = result["ancestry_proportions"]
 
@@ -119,7 +122,7 @@ class TestAncestryEstimator:
 
     def test_output_finite(self, estimator, sample_data):
         """Test all outputs are finite."""
-        result, _, _ = estimator.apply(sample_data, {}, None)
+        result = estimator.apply(Element(sample_data)).data
 
         assert jnp.all(jnp.isfinite(result["ancestry_proportions"]))
         assert jnp.all(jnp.isfinite(result["reconstructed"]))
@@ -127,7 +130,7 @@ class TestAncestryEstimator:
 
     def test_preserves_input_data(self, estimator, sample_data):
         """Test that input data is preserved in output."""
-        result, _, _ = estimator.apply(sample_data, {}, None)
+        result = estimator.apply(Element(sample_data)).data
 
         assert "genotypes" in result
         assert jnp.array_equal(result["genotypes"], sample_data["genotypes"])
@@ -149,7 +152,7 @@ class TestAncestryEstimator:
         )
         estimator_high = DifferentiableAncestryEstimator(config_high, rngs=nnx.Rngs(42))
         estimator_high.eval()
-        result_high, _, _ = estimator_high.apply(sample_data, {}, None)
+        result_high = estimator_high.apply(Element(sample_data)).data
 
         # Low temperature (sharper)
         config_low = AncestryEstimatorConfig(
@@ -161,7 +164,7 @@ class TestAncestryEstimator:
         )
         estimator_low = DifferentiableAncestryEstimator(config_low, rngs=nnx.Rngs(42))
         estimator_low.eval()
-        result_low, _, _ = estimator_low.apply(sample_data, {}, None)
+        result_low = estimator_low.apply(Element(sample_data)).data
 
         # Lower temperature should have higher max proportions (sharper)
         max_high = jnp.max(result_high["ancestry_proportions"], axis=-1).mean()
@@ -173,8 +176,8 @@ class TestAncestryEstimator:
         """Test train and eval mode switching."""
         # Eval mode should be deterministic
         estimator.eval()
-        result1, _, _ = estimator.apply(sample_data, {}, None)
-        result2, _, _ = estimator.apply(sample_data, {}, None)
+        result1 = estimator.apply(Element(sample_data)).data
+        result2 = estimator.apply(Element(sample_data)).data
 
         assert jnp.allclose(result1["ancestry_proportions"], result2["ancestry_proportions"])
 
@@ -190,7 +193,7 @@ class TestAncestryEstimator:
                 jax.random.PRNGKey(batch_size), (batch_size, config.n_snps), 0, 3
             ).astype(jnp.float32)
 
-            result, _, _ = estimator.apply({"genotypes": genotypes}, {}, None)
+            result = estimator.apply(Element({"genotypes": genotypes})).data
 
             assert result["ancestry_proportions"].shape == (
                 batch_size,
@@ -238,7 +241,7 @@ class TestAncestryEstimatorDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return result["ancestry_proportions"].mean()
 
         loss, grads = loss_fn(estimator)
@@ -254,7 +257,7 @@ class TestAncestryEstimatorDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             # Reconstruction loss
             return jnp.mean((result["reconstructed"] - sample_data["genotypes"]) ** 2)
 
@@ -268,7 +271,7 @@ class TestAncestryEstimatorDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.mean(result["ancestry_proportions"])
 
         _, grads = loss_fn(estimator)
@@ -282,7 +285,7 @@ class TestAncestryEstimatorDifferentiability:
 
         @jax.jit
         def forward(model, data):
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return result["ancestry_proportions"]
 
         result = forward(estimator, sample_data)
@@ -303,7 +306,7 @@ class TestAncestryEstimatorFactory:
 
         genotypes = jax.random.randint(jax.random.PRNGKey(42), (10, 100), 0, 3).astype(jnp.float32)
 
-        result, _, _ = estimator.apply({"genotypes": genotypes}, {}, None)
+        result = estimator.apply(Element({"genotypes": genotypes})).data
 
         assert result["ancestry_proportions"].shape == (10, 5)
 
@@ -320,6 +323,6 @@ class TestAncestryEstimatorFactory:
 
         genotypes = jax.random.randint(jax.random.PRNGKey(42), (5, 500), 0, 3).astype(jnp.float32)
 
-        result, _, _ = estimator.apply({"genotypes": genotypes}, {}, None)
+        result = estimator.apply(Element({"genotypes": genotypes})).data
 
         assert result["ancestry_proportions"].shape == (5, 10)

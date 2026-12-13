@@ -13,7 +13,7 @@ from typing import Any
 
 import jax
 import jax.numpy as jnp
-from datarax.core.element_batch import Batch
+from datarax.core import batch_ops
 from flax import nnx
 
 
@@ -31,8 +31,8 @@ def assert_batched_training_differentiates(
         op = build(strategy)
 
         def loss(module: nnx.Module) -> jax.Array:
-            batch = Batch.from_parts(data=dict(batch_data), states={})
-            return jnp.sum(module(batch).get_data()[output] ** 2)
+            batch = batch_ops.from_arrays(dict(batch_data))
+            return jnp.sum(module(batch).data[output] ** 2)
 
         value, _ = nnx.value_and_grad(loss)(op)
         assert bool(jnp.isfinite(value)), strategy

@@ -14,6 +14,7 @@ from diffbio.operators.multiomics.spatial_deconvolution import (
     SpatialDeconvolution,
     SpatialDeconvolutionConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestSpatialDeconvolutionConfig:
@@ -100,7 +101,7 @@ class TestSpatialDeconvolution:
         """Test that output contains cell type proportions."""
         op = SpatialDeconvolution(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "cell_proportions" in transformed
         assert transformed["cell_proportions"].shape == (100, 5)  # n_spots x n_cell_types
@@ -109,7 +110,7 @@ class TestSpatialDeconvolution:
         """Test that cell proportions sum to 1 per spot."""
         op = SpatialDeconvolution(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         prop_sum = jnp.sum(transformed["cell_proportions"], axis=-1)
         assert jnp.allclose(prop_sum, 1.0, atol=1e-5)
@@ -118,7 +119,7 @@ class TestSpatialDeconvolution:
         """Test that cell proportions are non-negative."""
         op = SpatialDeconvolution(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert jnp.all(transformed["cell_proportions"] >= 0)
 
@@ -126,7 +127,7 @@ class TestSpatialDeconvolution:
         """Test that output contains reconstructed expression."""
         op = SpatialDeconvolution(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "reconstructed_expression" in transformed
         assert transformed["reconstructed_expression"].shape == (100, 500)
@@ -135,7 +136,7 @@ class TestSpatialDeconvolution:
         """Test that output contains spatial features."""
         op = SpatialDeconvolution(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "spatial_embeddings" in transformed
 
@@ -143,7 +144,7 @@ class TestSpatialDeconvolution:
         """Test that outputs are finite."""
         op = SpatialDeconvolution(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert jnp.isfinite(transformed["cell_proportions"]).all()
         assert jnp.isfinite(transformed["reconstructed_expression"]).all()
@@ -183,7 +184,7 @@ class TestGradientFlow:
                 "reference_profiles": ref_profiles,
                 "coordinates": coords,
             }
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["reconstructed_expression"].sum()
 
         grad = jax.grad(loss_fn)(spot_expr)
@@ -216,7 +217,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["reconstructed_expression"].sum()
 
         loss, grads = loss_fn(op)
@@ -265,9 +266,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["cell_proportions"]).all()
 
 
@@ -301,7 +303,7 @@ class TestEdgeCases:
             "reference_profiles": ref_profiles,
             "coordinates": coords,
         }
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["cell_proportions"]).all()
 
     def test_many_cell_types(self, rngs):
@@ -331,5 +333,5 @@ class TestEdgeCases:
             "reference_profiles": ref_profiles,
             "coordinates": coords,
         }
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["cell_proportions"].shape == (30, 20)

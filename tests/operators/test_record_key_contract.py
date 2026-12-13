@@ -43,6 +43,7 @@ from diffbio.operators.singlecell.stochastic_gate_selector import (
     StochasticGateSelector,
     StochasticGateSelectorConfig,
 )
+from datarax.core.element_batch import Element
 
 Case = tuple[str, Callable[[], Any], Callable[[], dict[str, Any]], str]
 
@@ -153,8 +154,8 @@ def _field(result: dict[str, Any], name: str) -> jax.Array:
 def test_the_same_key_gives_the_same_output(case: Case) -> None:
     name, build, data, field = case
     operator = build()
-    first, _, _ = operator.apply(data(), {}, None, jax.random.key(7))
-    again, _, _ = operator.apply(data(), {}, None, jax.random.key(7))
+    first = operator.apply(Element(data()), jax.random.key(7)).data
+    again = operator.apply(Element(data()), jax.random.key(7)).data
     assert jnp.array_equal(_field(first, field), _field(again, field)), name
 
 
@@ -162,8 +163,8 @@ def test_the_same_key_gives_the_same_output(case: Case) -> None:
 def test_another_key_gives_another_output(case: Case) -> None:
     name, build, data, field = case
     operator = build()
-    first, _, _ = operator.apply(data(), {}, None, jax.random.key(7))
-    other, _, _ = operator.apply(data(), {}, None, jax.random.key(8))
+    first = operator.apply(Element(data()), jax.random.key(7)).data
+    other = operator.apply(Element(data()), jax.random.key(8)).data
     assert not jnp.array_equal(_field(first, field), _field(other, field)), name
 
 
@@ -172,4 +173,4 @@ def test_a_missing_key_is_refused(case: Case) -> None:
     name, build, data, _ = case
     operator = build()
     with pytest.raises(ValueError, match=name):
-        operator.apply(data(), {}, None)
+        operator.apply(Element(data()))

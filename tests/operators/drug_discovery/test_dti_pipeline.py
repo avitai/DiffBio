@@ -8,6 +8,7 @@ from flax import nnx
 
 from diffbio.operators.foundation_models import decode_foundation_text
 from diffbio.sources import DTISourceConfig, DavisDTISource, build_paired_dti_batch
+from datarax.core.element_batch import Element
 
 
 def test_pipeline_builds_inputs_from_source_contract_and_scores_batch() -> None:
@@ -36,10 +37,10 @@ def test_pipeline_builds_inputs_from_source_contract_and_scores_batch() -> None:
     assert input_data["drug_graphs"]["node_features"].shape[0] == 3
 
     pipeline = DifferentiableDTIPipeline(config, rngs=nnx.Rngs(42))
-    result, state, metadata = pipeline.apply(input_data, {"seen": True}, {"source": "test"})
+    out = pipeline.apply(Element(input_data, state={"seen": True}))
+    result, state = out.data, out.state
 
     assert state == {"seen": True}
-    assert metadata == {"source": "test"}
     assert result["scores"].shape == (3,)
     assert result["protein_embeddings"].shape == (3, config.protein_hidden_dim)
     assert result["drug_fingerprints"].shape == (3, config.drug_fingerprint_dim)
@@ -83,7 +84,7 @@ def test_pipeline_gradients_flow_through_drug_encoder_path() -> None:
     pipeline = DifferentiableDTIPipeline(config, rngs=nnx.Rngs(42))
 
     def loss_fn(model: DifferentiableDTIPipeline) -> jnp.ndarray:
-        result, _, _ = model.apply(input_data, {}, None)
+        result = model.apply(Element(input_data)).data
         return jnp.mean(jnp.square(result["scores"]))
 
     grads = nnx.grad(loss_fn)(pipeline)

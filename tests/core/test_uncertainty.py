@@ -13,6 +13,7 @@ from diffbio.core.uncertainty import (
     EnsembleUQOperator,
     EnsembleUQConfig,
 )
+from datarax.core.element_batch import Element
 
 
 @pytest.fixture()
@@ -48,7 +49,7 @@ class TestEnsembleUQOperator:
         uq_op = EnsembleUQOperator(config, base_operator=base_op, rngs=rngs)
 
         data = _make_embeddings()
-        result, state, meta = uq_op.apply(data, {}, None)
+        result = uq_op.apply(Element(data)).data
 
         assert "uncertainty" in result
         assert "confidence_interval_lower" in result
@@ -60,7 +61,7 @@ class TestEnsembleUQOperator:
         config = EnsembleUQConfig(n_members=3)
         uq_op = EnsembleUQOperator(config, base_operator=base_op, rngs=rngs)
 
-        result, _, _ = uq_op.apply(_make_embeddings(), {}, None)
+        result = uq_op.apply(Element(_make_embeddings())).data
         assert jnp.all(result["uncertainty"] >= 0)
 
     def test_original_keys_preserved(self, rngs: nnx.Rngs) -> None:
@@ -69,7 +70,7 @@ class TestEnsembleUQOperator:
         config = EnsembleUQConfig(n_members=2)
         uq_op = EnsembleUQOperator(config, base_operator=base_op, rngs=rngs)
 
-        result, _, _ = uq_op.apply(_make_embeddings(), {}, None)
+        result = uq_op.apply(Element(_make_embeddings())).data
         assert "cluster_assignments" in result
         assert "embeddings" in result
 
@@ -83,8 +84,8 @@ class TestEnsembleUQOperator:
         config_5 = EnsembleUQConfig(n_members=5)
         uq_5 = EnsembleUQOperator(config_5, base_operator=base_op, rngs=nnx.Rngs(99))
 
-        r2, _, _ = uq_2.apply(_make_embeddings(), {}, None)
-        r5, _, _ = uq_5.apply(_make_embeddings(), {}, None)
+        r2 = uq_2.apply(Element(_make_embeddings())).data
+        r5 = uq_5.apply(Element(_make_embeddings())).data
 
         assert r2["uncertainty"].shape == r5["uncertainty"].shape
 
@@ -104,7 +105,7 @@ class TestMCSamplingUQOperator:
         config = MCSamplingUQConfig(alpha=0.1, num_samples=5)
         uq_op = MCSamplingUQOperator(config, base_operator=base_op, rngs=rngs)
 
-        result, _, _ = uq_op.apply(_make_embeddings(), {}, None)
+        result = uq_op.apply(Element(_make_embeddings())).data
 
         assert "uncertainty" in result
         assert "confidence_interval_lower" in result
@@ -116,7 +117,7 @@ class TestMCSamplingUQOperator:
         config = MCSamplingUQConfig(alpha=0.1, num_samples=5)
         uq_op = MCSamplingUQOperator(config, base_operator=base_op, rngs=rngs)
 
-        result, _, _ = uq_op.apply(_make_embeddings(), {}, None)
+        result = uq_op.apply(Element(_make_embeddings())).data
 
         lower = result["confidence_interval_lower"]
         upper = result["confidence_interval_upper"]
@@ -129,11 +130,11 @@ class TestMCSamplingUQOperator:
 
         config_wide = MCSamplingUQConfig(alpha=0.01, num_samples=10)
         uq_wide = MCSamplingUQOperator(config_wide, base_operator=base_op, rngs=rngs)
-        r_wide, _, _ = uq_wide.apply(data, {}, None)
+        r_wide = uq_wide.apply(Element(data)).data
 
         config_narrow = MCSamplingUQConfig(alpha=0.5, num_samples=10)
         uq_narrow = MCSamplingUQOperator(config_narrow, base_operator=base_op, rngs=rngs)
-        r_narrow, _, _ = uq_narrow.apply(data, {}, None)
+        r_narrow = uq_narrow.apply(Element(data)).data
 
         width_wide = jnp.mean(
             r_wide["confidence_interval_upper"] - r_wide["confidence_interval_lower"]
@@ -157,7 +158,7 @@ class TestJITCompatibility:
 
         @jax.jit
         def forward(embeddings: jnp.ndarray) -> jnp.ndarray:
-            result, _, _ = uq_op.apply({"embeddings": embeddings}, {}, None)
+            result = uq_op.apply(Element({"embeddings": embeddings})).data
             return result["uncertainty"]
 
         uncertainty = forward(data["embeddings"])
@@ -174,7 +175,7 @@ class TestJITCompatibility:
 
         @jax.jit
         def forward(embeddings: jnp.ndarray) -> jnp.ndarray:
-            result, _, _ = uq_op.apply({"embeddings": embeddings}, {}, None)
+            result = uq_op.apply(Element({"embeddings": embeddings})).data
             return result["uncertainty"]
 
         uncertainty = forward(data["embeddings"])
@@ -192,7 +193,7 @@ class TestGradientFlow:
         uq_op = EnsembleUQOperator(config, base_operator=base_op, rngs=rngs)
 
         def loss_fn(embeddings: jnp.ndarray) -> jnp.ndarray:
-            result, _, _ = uq_op.apply({"embeddings": embeddings}, {}, None)
+            result = uq_op.apply(Element({"embeddings": embeddings})).data
             return result["cluster_assignments"].sum()
 
         data = _make_embeddings()
@@ -208,7 +209,7 @@ class TestGradientFlow:
         uq_op = MCSamplingUQOperator(config, base_operator=base_op, rngs=rngs)
 
         def loss_fn(embeddings: jnp.ndarray) -> jnp.ndarray:
-            result, _, _ = uq_op.apply({"embeddings": embeddings}, {}, None)
+            result = uq_op.apply(Element({"embeddings": embeddings})).data
             return result["cluster_assignments"].sum()
 
         data = _make_embeddings()
@@ -229,7 +230,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(uq_operator: EnsembleUQOperator) -> jnp.ndarray:
-            result, _, _ = uq_operator.apply(data, {}, None)
+            result = uq_operator.apply(Element(data)).data
             return result["cluster_assignments"].sum()
 
         loss, grads = loss_fn(uq_op)

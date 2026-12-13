@@ -13,6 +13,7 @@ from diffbio.operators.alignment.profile_hmm import (
     ProfileHMMSearch,
     ProfileHMMConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestProfileHMMConfig:
@@ -114,7 +115,7 @@ class TestProfileHMMSearch:
         config = ProfileHMMConfig(profile_length=50, alphabet_size=20)
         op = ProfileHMMSearch(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_sequence, {}, None, None)
+        transformed_data = op.apply(Element(sample_sequence), None).data
 
         assert "score" in transformed_data
         assert jnp.isfinite(transformed_data["score"])
@@ -124,7 +125,7 @@ class TestProfileHMMSearch:
         config = ProfileHMMConfig(profile_length=50, alphabet_size=20)
         op = ProfileHMMSearch(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_sequence, {}, None, None)
+        transformed_data = op.apply(Element(sample_sequence), None).data
 
         assert "state_posteriors" in transformed_data
         # Shape: (seq_len, profile_length, 3) for M/I/D states
@@ -135,7 +136,7 @@ class TestProfileHMMSearch:
         config = ProfileHMMConfig(profile_length=30, alphabet_size=4)
         op = ProfileHMMSearch(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(dna_sequence, {}, None, None)
+        transformed_data = op.apply(Element(dna_sequence), None).data
         assert jnp.isfinite(transformed_data["score"])
 
 
@@ -169,7 +170,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["score"]
 
         loss, grads = loss_fn(op)
@@ -207,9 +208,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert jnp.isfinite(transformed["score"])
 
 
@@ -225,7 +226,7 @@ class TestEdgeCases:
         seq = jax.nn.one_hot(jax.random.categorical(key, jnp.ones(20), shape=(20,)), 20)
         data = {"sequence": seq}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["score"])
 
     def test_exact_length_sequence(self, rngs):
@@ -237,7 +238,7 @@ class TestEdgeCases:
         seq = jax.nn.one_hot(jax.random.categorical(key, jnp.ones(20), shape=(50,)), 20)
         data = {"sequence": seq}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["score"])
 
     def test_long_sequence(self, rngs):
@@ -249,7 +250,7 @@ class TestEdgeCases:
         seq = jax.nn.one_hot(jax.random.categorical(key, jnp.ones(20), shape=(500,)), 20)
         data = {"sequence": seq}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["score"])
 
     def test_high_temperature(self, rngs):
@@ -261,7 +262,7 @@ class TestEdgeCases:
         seq = jax.nn.one_hot(jax.random.categorical(key, jnp.ones(20), shape=(50,)), 20)
         data = {"sequence": seq}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["score"])
 
     def test_low_temperature(self, rngs):
@@ -273,5 +274,5 @@ class TestEdgeCases:
         seq = jax.nn.one_hot(jax.random.categorical(key, jnp.ones(20), shape=(50,)), 20)
         data = {"sequence": seq}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["score"])

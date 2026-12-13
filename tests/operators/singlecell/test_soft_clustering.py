@@ -13,6 +13,7 @@ from diffbio.operators.singlecell.soft_clustering import (
     SoftKMeansClustering,
     SoftClusteringConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestSoftClusteringConfig:
@@ -69,7 +70,7 @@ class TestSoftKMeansClustering:
         """Test that output contains soft cluster assignments."""
         op = SoftKMeansClustering(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_cells, {}, None, None)
+        transformed = op.apply(Element(sample_cells), None).data
 
         assert "cluster_assignments" in transformed
         assert transformed["cluster_assignments"].shape == (500, 5)
@@ -78,7 +79,7 @@ class TestSoftKMeansClustering:
         """Test that cluster assignments sum to 1 per cell."""
         op = SoftKMeansClustering(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_cells, {}, None, None)
+        transformed = op.apply(Element(sample_cells), None).data
 
         assignments_sum = jnp.sum(transformed["cluster_assignments"], axis=-1)
         assert jnp.allclose(assignments_sum, 1.0, atol=1e-5)
@@ -87,7 +88,7 @@ class TestSoftKMeansClustering:
         """Test that output contains cluster centroids."""
         op = SoftKMeansClustering(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_cells, {}, None, None)
+        transformed = op.apply(Element(sample_cells), None).data
 
         assert "centroids" in transformed
         assert transformed["centroids"].shape == (5, 50)
@@ -96,7 +97,7 @@ class TestSoftKMeansClustering:
         """Test that output contains hard cluster labels."""
         op = SoftKMeansClustering(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_cells, {}, None, None)
+        transformed = op.apply(Element(sample_cells), None).data
 
         assert "cluster_labels" in transformed
         assert transformed["cluster_labels"].shape == (500,)
@@ -105,7 +106,7 @@ class TestSoftKMeansClustering:
         """Test that hard labels are valid cluster indices."""
         op = SoftKMeansClustering(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_cells, {}, None, None)
+        transformed = op.apply(Element(sample_cells), None).data
 
         labels = transformed["cluster_labels"]
         assert jnp.all(labels >= 0)
@@ -131,7 +132,7 @@ class TestGradientFlow:
 
         def loss_fn(emb):
             data = {"embeddings": emb}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["cluster_assignments"][:, 0].sum()
 
         grad = jax.grad(loss_fn)(embeddings)
@@ -150,7 +151,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["cluster_assignments"][:, 0].sum()
 
         loss, grads = loss_fn(op)
@@ -179,9 +180,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["cluster_assignments"]).all()
 
 
@@ -200,8 +202,8 @@ class TestTemperatureControl:
         config_low = SoftClusteringConfig(n_clusters=5, n_features=50, temperature=0.1)
         op_low = SoftKMeansClustering(config_low, rngs=nnx.Rngs(42))
 
-        trans_high, _, _ = op_high.apply(data, {}, None, None)
-        trans_low, _, _ = op_low.apply(data, {}, None, None)
+        trans_high = op_high.apply(Element(data), None).data
+        trans_low = op_low.apply(Element(data), None).data
 
         # Low temperature should have higher max assignment (more certain)
         max_high = jnp.max(trans_high["cluster_assignments"], axis=-1).mean()
@@ -221,7 +223,7 @@ class TestEdgeCases:
         embeddings = jax.random.normal(key, (1, 20))
         data = {"embeddings": embeddings}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["cluster_assignments"]).all()
 
     def test_many_clusters(self, rngs):
@@ -233,7 +235,7 @@ class TestEdgeCases:
         embeddings = jax.random.normal(key, (100, 20))
         data = {"embeddings": embeddings}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["cluster_assignments"].shape == (100, 50)
 
     def test_high_dimensional(self, rngs):
@@ -245,5 +247,5 @@ class TestEdgeCases:
         embeddings = jax.random.normal(key, (100, 500))
         data = {"embeddings": embeddings}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["cluster_assignments"]).all()

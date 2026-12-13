@@ -14,6 +14,7 @@ from diffbio.operators.statistical.hmm import (
     HMMConfig,
 )
 from diffbio.sequences.dna import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 class TestHMMConfig:
@@ -141,7 +142,7 @@ class TestDifferentiableHMM:
         config = HMMConfig(num_states=3, num_emissions=4)
         op = DifferentiableHMM(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(integer_observations, {}, None, None)
+        transformed_data = op.apply(Element(integer_observations), None).data
 
         assert "log_likelihood" in transformed_data
         assert jnp.isfinite(transformed_data["log_likelihood"])
@@ -151,7 +152,7 @@ class TestDifferentiableHMM:
         config = HMMConfig(num_states=3, num_emissions=4)
         op = DifferentiableHMM(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(integer_observations, {}, None, None)
+        transformed_data = op.apply(Element(integer_observations), None).data
 
         assert "state_posteriors" in transformed_data
         # Shape should be (seq_len, num_states)
@@ -162,7 +163,7 @@ class TestDifferentiableHMM:
         config = HMMConfig(num_states=3, num_emissions=4)
         op = DifferentiableHMM(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(integer_observations, {}, None, None)
+        transformed_data = op.apply(Element(integer_observations), None).data
 
         posteriors = transformed_data["state_posteriors"]
         # Should sum to 1 at each position
@@ -201,7 +202,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["log_likelihood"]
 
         loss, grads = loss_fn(op)
@@ -219,7 +220,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["log_likelihood"]
 
         loss, grads = loss_fn(op)
@@ -255,9 +256,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert jnp.isfinite(transformed["log_likelihood"])
 
 
@@ -272,7 +273,7 @@ class TestEdgeCases:
         obs = jnp.array([0])
         data = {"observations": obs}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])
         assert transformed["state_posteriors"].shape == (1, 3)
 
@@ -284,7 +285,7 @@ class TestEdgeCases:
         obs = jnp.array([0, 1, 2, 3])
         data = {"observations": obs}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["state_posteriors"].shape == (4, 2)
 
     def test_many_states(self, rngs):
@@ -295,7 +296,7 @@ class TestEdgeCases:
         obs = jnp.array([0, 1, 2, 3, 0, 1, 2, 3])
         data = {"observations": obs}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["state_posteriors"].shape == (8, 10)
 
     def test_long_sequence(self, rngs):
@@ -306,7 +307,7 @@ class TestEdgeCases:
         obs = jnp.tile(jnp.array([0, 1, 2, 3]), 50)  # 200 observations
         data = {"observations": obs}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])
         assert transformed["state_posteriors"].shape == (200, 3)
 
@@ -318,7 +319,7 @@ class TestEdgeCases:
         obs = jnp.array([0, 1, 2, 3, 0, 1, 2, 3])
         data = {"observations": obs}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])
 
     def test_low_temperature(self, rngs):
@@ -329,5 +330,5 @@ class TestEdgeCases:
         obs = jnp.array([0, 1, 2, 3, 0, 1, 2, 3])
         data = {"observations": obs}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])

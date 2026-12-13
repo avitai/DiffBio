@@ -14,6 +14,7 @@ from diffbio.operators.multiomics.hic_contact import (
     HiCContactAnalysis,
     HiCContactAnalysisConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestHiCContactAnalysisConfig:
@@ -89,7 +90,7 @@ class TestHiCContactAnalysis:
         """Test that output contains compartment assignments."""
         op = HiCContactAnalysis(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "compartment_scores" in transformed
         assert transformed["compartment_scores"].shape[0] == 100  # n_bins
@@ -98,7 +99,7 @@ class TestHiCContactAnalysis:
         """Test that output contains TAD boundary scores."""
         op = HiCContactAnalysis(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "tad_boundary_scores" in transformed
         assert transformed["tad_boundary_scores"].shape == (100,)  # n_bins
@@ -107,7 +108,7 @@ class TestHiCContactAnalysis:
         """Test that boundary scores are valid (0-1)."""
         op = HiCContactAnalysis(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         scores = transformed["tad_boundary_scores"]
         assert jnp.all(scores >= 0)
@@ -117,7 +118,7 @@ class TestHiCContactAnalysis:
         """Test that output contains bin embeddings."""
         op = HiCContactAnalysis(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "bin_embeddings" in transformed
         assert transformed["bin_embeddings"].shape == (100, 64)  # hidden_dim
@@ -126,7 +127,7 @@ class TestHiCContactAnalysis:
         """Test that output contains predicted contacts."""
         op = HiCContactAnalysis(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "predicted_contacts" in transformed
         assert transformed["predicted_contacts"].shape == (100, 100)
@@ -135,7 +136,7 @@ class TestHiCContactAnalysis:
         """Test that outputs are finite."""
         op = HiCContactAnalysis(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert jnp.isfinite(transformed["compartment_scores"]).all()
         assert jnp.isfinite(transformed["tad_boundary_scores"]).all()
@@ -173,7 +174,7 @@ class TestGradientFlow:
                 "contact_matrix": contacts,
                 "bin_features": bin_features,
             }
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["compartment_scores"].sum()
 
         grad = jax.grad(loss_fn)(contact_matrix)
@@ -203,7 +204,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["predicted_contacts"] ** 2)
 
         loss, grads = loss_fn(op)
@@ -249,9 +250,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["compartment_scores"]).all()
 
 
@@ -282,7 +284,7 @@ class TestEdgeCases:
             "contact_matrix": contact_matrix,
             "bin_features": bin_features,
         }
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["compartment_scores"]).all()
 
     def test_sparse_contacts(self, rngs):
@@ -312,5 +314,5 @@ class TestEdgeCases:
             "contact_matrix": contact_matrix,
             "bin_features": bin_features,
         }
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["compartment_scores"]).all()

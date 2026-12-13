@@ -24,6 +24,7 @@ from benchmarks._optimizers import create_benchmark_optimizer
 from diffbio.operators.foundation_models import LinearEmbeddingProbe
 from diffbio.operators.foundation_models.embedding_probe import EmbeddingProbeConfig
 from diffbio.reductions import fit_pca_reduction
+from datarax.core.element_batch import Element
 
 
 _TARGET_SUM = 1.0e4
@@ -292,7 +293,7 @@ def train_annotation_probe(
     for _ in range(n_train_steps):
         train_step(probe, optimizer, train_features, train_labels)
 
-    result, _, _ = probe.apply({"embeddings": test_features}, {}, None)
+    result = probe.apply(Element({"embeddings": test_features})).data
     predicted_labels = jnp.asarray(result["predicted_labels"], dtype=jnp.int32)
 
     return AnnotationProbeResult(

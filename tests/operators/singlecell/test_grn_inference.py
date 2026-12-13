@@ -14,6 +14,7 @@ from diffbio.operators.singlecell.grn_inference import (
     DifferentiableGRN,
     GRNInferenceConfig,
 )
+from datarax.core.element_batch import Element
 
 # Small dims for fast tests
 N_TFS = 5
@@ -84,7 +85,7 @@ class TestDifferentiableGRN:
     ) -> None:
         """Test that grn_matrix and tf_activity are present in output."""
         op = DifferentiableGRN(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert "grn_matrix" in result
         assert "tf_activity" in result
 
@@ -96,7 +97,7 @@ class TestDifferentiableGRN:
     ) -> None:
         """Test grn_matrix shape is (n_tfs, n_genes) and tf_activity is (n_cells, n_tfs)."""
         op = DifferentiableGRN(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert result["grn_matrix"].shape == (N_TFS, N_GENES)
         assert result["tf_activity"].shape == (N_CELLS, N_TFS)
 
@@ -108,7 +109,7 @@ class TestDifferentiableGRN:
     ) -> None:
         """Test that soft sparsity reduces magnitude compared to raw scores."""
         op = DifferentiableGRN(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         grn = result["grn_matrix"]
 
         # The sigmoid gating should suppress negative values toward zero
@@ -132,7 +133,7 @@ class TestDifferentiableGRN:
     ) -> None:
         """Test that all GRN outputs are finite (no NaN or inf)."""
         op = DifferentiableGRN(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
 
         assert jnp.all(jnp.isfinite(result["grn_matrix"]))
         assert jnp.all(jnp.isfinite(result["tf_activity"]))
@@ -145,7 +146,7 @@ class TestDifferentiableGRN:
     ) -> None:
         """Test that original data keys are preserved in output."""
         op = DifferentiableGRN(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert "counts" in result
         assert "tf_indices" in result
 
@@ -181,7 +182,7 @@ class TestGradientFlow:
         op = DifferentiableGRN(config, rngs=rngs)
 
         def loss_fn(model: DifferentiableGRN) -> jax.Array:
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.sum(result["grn_matrix"])
 
         grads = nnx.grad(loss_fn)(op)
@@ -200,7 +201,7 @@ class TestGradientFlow:
 
         def loss_fn(counts: jax.Array) -> jax.Array:
             data = {"counts": counts, "tf_indices": sample_data["tf_indices"]}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return jnp.sum(result["tf_activity"])
 
         grads = jax.grad(loss_fn)(sample_data["counts"])
@@ -240,9 +241,10 @@ class TestJITCompatibility:
 
         @nnx.jit
         def jitted_apply(model: DifferentiableGRN, data: dict[str, jax.Array]) -> tuple:
-            return model.apply(data, {}, None)
+            return model.apply(Element(data))
 
-        result, _, _ = jitted_apply(op, sample_data)
+        result = (jitted_apply(op, sample_data)).data
+
         assert result["grn_matrix"].shape == (N_TFS, N_GENES)
         assert result["tf_activity"].shape == (N_CELLS, N_TFS)
 
@@ -258,7 +260,7 @@ class TestJITCompatibility:
         @nnx.jit
         def jitted_grad(model: DifferentiableGRN) -> DifferentiableGRN:
             def loss_fn(m: DifferentiableGRN) -> jax.Array:
-                result, _, _ = m.apply(sample_data, {}, None)
+                result = m.apply(Element(sample_data)).data
                 return jnp.sum(result["grn_matrix"])
 
             return nnx.grad(loss_fn)(model)
@@ -285,7 +287,7 @@ class TestEdgeCases:
         tf_indices = jnp.array([0])
 
         data = {"counts": counts, "tf_indices": tf_indices}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assert result["grn_matrix"].shape == (1, N_GENES)
         assert result["tf_activity"].shape == (N_CELLS, 1)
@@ -306,7 +308,7 @@ class TestEdgeCases:
         tf_indices = jnp.arange(N_TFS)
 
         data = {"counts": counts, "tf_indices": tf_indices}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assert result["grn_matrix"].shape == (N_TFS, N_GENES)
         assert result["tf_activity"].shape == (N_CELLS, N_TFS)

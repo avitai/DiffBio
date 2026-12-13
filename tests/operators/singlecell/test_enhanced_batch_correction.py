@@ -16,6 +16,7 @@ from diffbio.operators.singlecell.enhanced_batch_correction import (
     MMDBatchCorrectionConfig,
     WGANBatchCorrectionConfig,
 )
+from datarax.core.element_batch import Element
 
 # Small dims for fast tests
 N_GENES = 30
@@ -137,7 +138,7 @@ class TestMMDBatchCorrection:
     ) -> None:
         """Output dictionary contains required keys."""
         op = DifferentiableMMDBatchCorrection(mmd_config, rngs=rngs)
-        result, state, meta = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert "corrected_expression" in result
         assert "latent" in result
@@ -149,7 +150,7 @@ class TestMMDBatchCorrection:
     ) -> None:
         """Output shapes match expected dimensions."""
         op = DifferentiableMMDBatchCorrection(mmd_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert result["corrected_expression"].shape == (N_CELLS, N_GENES)
         assert result["latent"].shape == (N_CELLS, LATENT_DIM)
@@ -161,7 +162,7 @@ class TestMMDBatchCorrection:
     ) -> None:
         """Corrected expression values are all finite."""
         op = DifferentiableMMDBatchCorrection(mmd_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert jnp.isfinite(result["corrected_expression"]).all()
         assert jnp.isfinite(result["latent"]).all()
@@ -171,7 +172,7 @@ class TestMMDBatchCorrection:
     ) -> None:
         """MMD loss is non-negative (it is a squared distance)."""
         op = DifferentiableMMDBatchCorrection(mmd_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert result["mmd_loss"] >= 0.0
 
@@ -180,7 +181,7 @@ class TestMMDBatchCorrection:
     ) -> None:
         """Original expression and batch labels are preserved in output."""
         op = DifferentiableMMDBatchCorrection(mmd_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert "expression" in result
         assert "batch_labels" in result
@@ -199,7 +200,7 @@ class TestWGANBatchCorrection:
     ) -> None:
         """Output dictionary contains required keys."""
         op = DifferentiableWGANBatchCorrection(wgan_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert "corrected_expression" in result
         assert "latent" in result
@@ -212,7 +213,7 @@ class TestWGANBatchCorrection:
     ) -> None:
         """Output shapes match expected dimensions."""
         op = DifferentiableWGANBatchCorrection(wgan_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert result["corrected_expression"].shape == (N_CELLS, N_GENES)
         assert result["latent"].shape == (N_CELLS, LATENT_DIM)
@@ -225,7 +226,7 @@ class TestWGANBatchCorrection:
     ) -> None:
         """Corrected expression values are all finite."""
         op = DifferentiableWGANBatchCorrection(wgan_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert jnp.isfinite(result["corrected_expression"]).all()
         assert jnp.isfinite(result["latent"]).all()
@@ -235,7 +236,7 @@ class TestWGANBatchCorrection:
     ) -> None:
         """Discriminator produces scores for all cells across both batches."""
         op = DifferentiableWGANBatchCorrection(wgan_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         scores = result["discriminator_scores"]
         batch_labels = two_batch_data["batch_labels"]
@@ -254,7 +255,7 @@ class TestWGANBatchCorrection:
     ) -> None:
         """Original expression and batch labels are preserved in output."""
         op = DifferentiableWGANBatchCorrection(wgan_config, rngs=rngs)
-        result, _, _ = op.apply(two_batch_data, {}, None)
+        result = op.apply(Element(two_batch_data)).data
 
         assert "expression" in result
         assert "batch_labels" in result
@@ -276,7 +277,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableMMDBatchCorrection) -> jax.Array:
-            result, _, _ = model.apply(two_batch_data, {}, None)
+            result = model.apply(Element(two_batch_data)).data
             return result["mmd_loss"] + result["reconstruction_loss"]
 
         loss, grads = loss_fn(op)
@@ -300,7 +301,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def gen_loss_fn(model: DifferentiableWGANBatchCorrection) -> jax.Array:
-            result, _, _ = model.apply(two_batch_data, {}, None)
+            result = model.apply(Element(two_batch_data)).data
             return result["generator_loss"]
 
         loss, grads = gen_loss_fn(op)
@@ -323,7 +324,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def disc_loss_fn(model: DifferentiableWGANBatchCorrection) -> jax.Array:
-            result, _, _ = model.apply(two_batch_data, {}, None)
+            result = model.apply(Element(two_batch_data)).data
             return result["discriminator_loss"]
 
         loss, grads = disc_loss_fn(op)
@@ -355,9 +356,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data: dict, state: dict) -> tuple:
-            return op.apply(data, state, None)
+            return op.apply(Element(data, state=state))
 
-        result, _, _ = jit_apply(two_batch_data, {})
+        result = (jit_apply(two_batch_data, {})).data
+
         assert jnp.isfinite(result["corrected_expression"]).all()
 
     def test_wgan_jit(
@@ -368,9 +370,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data: dict, state: dict) -> tuple:
-            return op.apply(data, state, None)
+            return op.apply(Element(data, state=state))
 
-        result, _, _ = jit_apply(two_batch_data, {})
+        result = (jit_apply(two_batch_data, {})).data
+
         assert jnp.isfinite(result["corrected_expression"]).all()
 
 
@@ -396,7 +399,7 @@ class TestEdgeCases:
         batch_labels = jnp.zeros(N_CELLS, dtype=jnp.int32)
         data = {"expression": expression, "batch_labels": batch_labels}
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert jnp.isfinite(result["corrected_expression"]).all()
         # Single batch means no inter-batch discrepancy to measure;
         # MMD loss should still be finite and non-negative
@@ -418,7 +421,7 @@ class TestEdgeCases:
         batch_labels = jnp.zeros(N_CELLS, dtype=jnp.int32)
         data = {"expression": expression, "batch_labels": batch_labels}
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert jnp.isfinite(result["corrected_expression"]).all()
         assert jnp.isfinite(result["discriminator_scores"]).all()
 
@@ -436,6 +439,6 @@ class TestEdgeCases:
         batch_labels = jnp.array([0] * 10 + [1] * 10 + [2] * 10, dtype=jnp.int32)
         data = {"expression": expression, "batch_labels": batch_labels}
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["corrected_expression"].shape == (30, N_GENES)
         assert jnp.isfinite(result["corrected_expression"]).all()

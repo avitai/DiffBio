@@ -26,6 +26,7 @@ import jax.numpy as jnp
 import numpy as np
 from calibrax.metrics.functional.classification import f1_score
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 _DATA = os.environ.get("DIFFBIO_DATA_ROOT", "/mnt/ssd2/Data")
@@ -72,7 +73,7 @@ class _ProjProbe(nnx.Module):
         self.probe = probe
 
     def logits(self, features: jnp.ndarray) -> jnp.ndarray:
-        projected = self.projection.apply({"features": features}, {}, None)[0]["projection"]
+        projected = self.projection.apply(Element({"features": features})).data["projection"]
         return _probe_forward(self.probe, projected)
 
 
@@ -91,7 +92,7 @@ class _DiffPCAProbe(nnx.Module):
 
     def scored(self, features: jnp.ndarray) -> jnp.ndarray:
         scaled = features * jnp.exp(self.log_scale[...])
-        return self.pca.apply({"features": scaled}, {}, None)[0]["pca"]
+        return self.pca.apply(Element({"features": scaled})).data["pca"]
 
     def logits(self, features: jnp.ndarray) -> jnp.ndarray:
         return _probe_forward(self.probe, self.scored(features))
@@ -185,8 +186,8 @@ def main() -> None:
             )
             # eval: project the test set onto the basis of the (scaled) training subset.
             components = dmodel.pca.apply(
-                {"features": xtr_sub * jnp.exp(dmodel.log_scale[...])}, {}, None
-            )[0]["pca_components"]
+                Element({"features": xtr_sub * jnp.exp(dmodel.log_scale[...])})
+            ).data["pca_components"]
             test_scores = (xte_sc * jnp.exp(dmodel.log_scale[...])) @ components.T
             pred = jnp.argmax(_probe_forward(dmodel.probe, test_scores), -1)
             key = "diff_pca" if learnable else "frozen_mf"

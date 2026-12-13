@@ -10,6 +10,7 @@ import jax.numpy as jnp
 import pytest
 
 from diffbio.operators.normalization import PHATEConfig
+from datarax.core.element_batch import Element
 
 
 class TestPHATEConfig:
@@ -84,7 +85,7 @@ class TestDifferentiablePHATE:
         """Test that apply returns the expected output keys."""
         features = jax.random.normal(jax.random.key(0), (30, 10))
         data = {"features": features}
-        result, state, metadata = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         assert "embedding" in result
         assert "potential_distances" in result
@@ -96,7 +97,7 @@ class TestDifferentiablePHATE:
         n_samples = 30
         features = jax.random.normal(jax.random.key(0), (n_samples, 10))
         data = {"features": features}
-        result, _, _ = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         assert result["embedding"].shape == (n_samples, config.n_components)
         assert result["potential_distances"].shape == (n_samples, n_samples)
@@ -106,7 +107,7 @@ class TestDifferentiablePHATE:
         """Test that embedding values are all finite (no NaN or Inf)."""
         features = jax.random.normal(jax.random.key(0), (30, 10))
         data = {"features": features}
-        result, _, _ = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         assert jnp.all(jnp.isfinite(result["embedding"]))
 
@@ -114,7 +115,7 @@ class TestDifferentiablePHATE:
         """Test that potential distances are approximately symmetric."""
         features = jax.random.normal(jax.random.key(0), (30, 10))
         data = {"features": features}
-        result, _, _ = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         pot_dist = result["potential_distances"]
         assert jnp.allclose(pot_dist, pot_dist.T, atol=1e-5)
@@ -124,7 +125,7 @@ class TestDifferentiablePHATE:
         features = jax.random.normal(jax.random.key(0), (30, 10))
         extra = jnp.array([1.0, 2.0, 3.0])
         data = {"features": features, "extra": extra}
-        result, _, _ = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         assert "extra" in result
         assert jnp.allclose(result["extra"], extra)
@@ -159,7 +160,7 @@ class TestDiffusionOperator:
         """Test that the diffusion operator is row-stochastic (rows sum to 1)."""
         features = jax.random.normal(jax.random.key(0), (30, 10))
         data = {"features": features}
-        result, _, _ = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         diff_op = result["diffusion_operator"]
         row_sums = jnp.sum(diff_op, axis=1)
@@ -190,8 +191,8 @@ class TestDiffusionOperator:
         phate_high = DifferentiablePHATE(config_high, rngs=rngs)
 
         data = {"features": features}
-        result_low, _, _ = phate_low.apply(data, {}, None)
-        result_high, _, _ = phate_high.apply(data, {}, None)
+        result_low = phate_low.apply(Element(data)).data
+        result_high = phate_high.apply(Element(data)).data
 
         # At high t, rows of diffusion operator should be more similar
         # (converging toward stationary distribution)
@@ -230,7 +231,7 @@ class TestGradientFlow:
 
         def loss_fn(features: jax.Array) -> jax.Array:
             data = {"features": features}
-            result, _, _ = phate.apply(data, {}, None)
+            result = phate.apply(Element(data)).data
             return result["embedding"].sum()
 
         features = jax.random.normal(jax.random.key(0), (30, 10))
@@ -247,7 +248,7 @@ class TestGradientFlow:
 
         def loss_fn(features: jax.Array) -> jax.Array:
             data = {"features": features}
-            result, _, _ = phate.apply(data, {}, None)
+            result = phate.apply(Element(data)).data
             return result["potential_distances"].sum()
 
         features = jax.random.normal(jax.random.key(0), (30, 10))
@@ -283,7 +284,7 @@ class TestJITCompatibility:
         @jax.jit
         def jit_apply(features: jax.Array) -> jax.Array:
             data = {"features": features}
-            result, _, _ = phate.apply(data, {}, None)
+            result = phate.apply(Element(data)).data
             return result["embedding"]
 
         features = jax.random.normal(jax.random.key(0), (30, 10))
@@ -302,7 +303,7 @@ class TestJITCompatibility:
         def loss_and_grad(features: jax.Array) -> tuple[jax.Array, jax.Array]:
             def loss_fn(f: jax.Array) -> jax.Array:
                 data = {"features": f}
-                result, _, _ = phate.apply(data, {}, None)
+                result = phate.apply(Element(data)).data
                 return result["embedding"].sum()
 
             return jax.value_and_grad(loss_fn)(features)
@@ -333,7 +334,7 @@ class TestEdgeCases:
 
         features = jax.random.normal(jax.random.key(0), (5, 10))
         data = {"features": features}
-        result, _, _ = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         assert result["embedding"].shape == (5, 2)
         assert jnp.all(jnp.isfinite(result["embedding"]))
@@ -355,7 +356,7 @@ class TestEdgeCases:
 
         features = jax.random.normal(jax.random.key(0), (30, 10))
         data = {"features": features}
-        result, _, _ = phate.apply(data, {}, None)
+        result = phate.apply(Element(data)).data
 
         assert result["embedding"].shape == (30, 2)
         assert jnp.all(jnp.isfinite(result["embedding"]))

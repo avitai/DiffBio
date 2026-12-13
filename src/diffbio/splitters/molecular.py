@@ -122,13 +122,14 @@ class ScaffoldSplitter(SplitterModule):
             SplitResult with scaffold-based train/valid/test indices
         """
         # Extract SMILES from data source
-        smiles_list = [data_source[i].data[self.config.smiles_key] for i in range(len(data_source))]
+        total_size = self._source_length(data_source)
+        smiles_list = [data_source[i].data[self.config.smiles_key] for i in range(total_size)]
 
         scaffolds = self._generate_scaffolds(smiles_list)
 
         # Sort scaffold groups by size (largest first)
         scaffold_sets = sorted(scaffolds.values(), key=len, reverse=True)
-        return self.assign_groups_to_splits(scaffold_sets, len(data_source))
+        return self.assign_groups_to_splits(scaffold_sets, total_size)
 
 
 @dataclass(frozen=True)
@@ -298,7 +299,7 @@ class TanimotoClusterSplitter(SplitterModule):
         Returns:
             SplitResult with cluster-based train/valid/test indices
         """
-        total_size = len(data_source)
+        total_size = self._source_length(data_source)
         smiles_list = [data_source[i].data[self.config.smiles_key] for i in range(total_size)]
 
         # Compute fingerprints

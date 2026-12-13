@@ -21,6 +21,7 @@ from flax import nnx
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from datarax.core.operator import OperatorModule
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -84,24 +85,22 @@ class ReadDownsampler(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: Any,
+        element: Element,
         key: jax.Array | None = None,
-        stats: Any = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Any], dict[str, Any], Any]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply differentiable downsampling to count data.
 
         Args:
-            data: Dict with ``"counts"`` key containing expression matrix.
-            state: Pipeline state (passed through).
-            metadata: Pipeline metadata (passed through).
+            element: Input element with ``data``: Dict with ``"counts"`` key containing expression
+                matrix.
             key: The record's PRNG key; the stochastic rounding is drawn from it.
             stats: Unused.
 
         Returns:
-            Tuple of (updated_data, state, metadata).
+            Transformed Element.
         """
+        data = element.data
         counts = data["counts"]
         config: DownsamplingConfig = self.config  # type: ignore[assignment]
 
@@ -128,7 +127,7 @@ class ReadDownsampler(OperatorModule):
         if config.apply_log1p:
             downsampled = jnp.log1p(downsampled)
 
-        return {**data, "counts": downsampled}, state, metadata
+        return element.replace(data={**data, "counts": downsampled})
 
 
 def _straight_through_downsample(

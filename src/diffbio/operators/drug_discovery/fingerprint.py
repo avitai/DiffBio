@@ -28,6 +28,7 @@ from diffbio.operators.drug_discovery._graph_utils import (
     unpack_graph_inputs,
 )
 from diffbio.operators.drug_discovery.primitives import DEFAULT_ATOM_FEATURES
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -115,21 +116,17 @@ class DifferentiableMolecularFingerprint(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Compute molecular fingerprint.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - node_features: (num_nodes, num_features) atom features
                 - adjacency: (num_nodes, num_nodes) adjacency matrix
                 - node_mask: (num_nodes,) mask for valid nodes
-            state: Per-element state (passed through).
-            metadata: Optional metadata.
             key: Unused.
             stats: Optional statistics dictionary.
 
@@ -139,6 +136,7 @@ class DifferentiableMolecularFingerprint(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        data = element.data
         graph_repr = graph_readout(data, self.encoder, aggregation=self.config.aggregation)
 
         # Project to fingerprint dimension
@@ -148,7 +146,7 @@ class DifferentiableMolecularFingerprint(OperatorModule):
         if self.config.normalize:
             fingerprint = fingerprint / (jnp.linalg.norm(fingerprint) + 1e-8)
 
-        return attach_fingerprint(data, fingerprint), state, metadata
+        return element.replace(data=attach_fingerprint(data, fingerprint))
 
 
 def create_fingerprint_operator(
@@ -374,24 +372,20 @@ class CircularFingerprintOperator(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Compute circular fingerprint.
 
         Args:
-            data: Input data containing either:
+            element: Input element with ``data``: Input data containing either:
                 For differentiable=True:
                     - node_features: (num_nodes, num_features) atom features
                     - adjacency: (num_nodes, num_nodes) adjacency matrix
                     - node_mask: (num_nodes,) optional mask for valid nodes
                 For differentiable=False:
                     - smiles: SMILES string
-            state: Per-element state (passed through).
-            metadata: Optional metadata.
             key: Unused.
             stats: Optional statistics dictionary.
 
@@ -401,6 +395,7 @@ class CircularFingerprintOperator(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        data = element.data
         if self.config.differentiable:
             node_features, adjacency, edge_features, node_mask = unpack_graph_inputs(data)
 
@@ -414,7 +409,7 @@ class CircularFingerprintOperator(OperatorModule):
             smiles = data["smiles"]
             fp = self._compute_rdkit_fp(smiles)
 
-        return attach_fingerprint(data, fp), state, metadata
+        return element.replace(data=attach_fingerprint(data, fp))
 
 
 # =============================================================================

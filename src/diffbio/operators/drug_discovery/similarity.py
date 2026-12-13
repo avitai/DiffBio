@@ -13,6 +13,7 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -134,20 +135,16 @@ class MolecularSimilarityOperator(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Compute similarity between two fingerprints.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - fingerprint_a: First fingerprint vector
                 - fingerprint_b: Second fingerprint vector
-            state: Per-element state (passed through).
-            metadata: Optional metadata.
             key: Unused.
             stats: Optional statistics dictionary.
 
@@ -157,6 +154,7 @@ class MolecularSimilarityOperator(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        data = element.data
         fp_a = data["fingerprint_a"]
         fp_b = data["fingerprint_b"]
 
@@ -167,7 +165,7 @@ class MolecularSimilarityOperator(OperatorModule):
             "similarity": similarity,
         }
 
-        return result, state, metadata
+        return element.replace(data=result)
 
 
 def create_similarity_operator(

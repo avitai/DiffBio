@@ -29,6 +29,7 @@ from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
 from opifex.uncertainty.linalg import randomized_svd
+from datarax.core.element_batch import Element
 
 _PRECISION = jax.lax.Precision.HIGHEST
 """Force exact float32 accumulation so the sketch products stay orthonormal-safe."""
@@ -160,18 +161,15 @@ class MatrixFreePCA(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Project ``data["features"]`` onto its leading principal components.
 
         Args:
-            data: Dictionary containing ``"features"`` ``(n_samples, n_features)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"features"`` ``(n_samples,
+                n_features)``.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -179,6 +177,7 @@ class MatrixFreePCA(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` where ``output_data`` adds ``"pca"``
             scores, ``"pca_components"`` loadings, and ``"explained_variance"``.
         """
+        data = element.data
         del key, stats
         config: MatrixFreePCAConfig = self.config
         scores, components, explained_variance = matfree_pca(
@@ -194,4 +193,4 @@ class MatrixFreePCA(OperatorModule):
             "pca_components": components,
             "explained_variance": explained_variance,
         }
-        return output_data, state, metadata
+        return element.replace(data=output_data)

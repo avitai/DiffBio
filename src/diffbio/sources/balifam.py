@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
+from datarax.core.data_source import DataSourceModule, RecordIdentity
 from flax import nnx
 
 logger = logging.getLogger(__name__)
@@ -118,6 +118,11 @@ class BalifamSource(DataSourceModule):
         print(families[0]["family_id"])
         ```
     """
+
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
 
     families: list[dict[str, Any]] = nnx.data()
 

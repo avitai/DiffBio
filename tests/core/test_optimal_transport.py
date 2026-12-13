@@ -122,7 +122,7 @@ class TestSinkhornLayer:
     def test_gradient_flow_through_cost(self, rngs, cost_matrix, uniform_marginals):
         """Test that gradients flow through the cost matrix."""
         a, b = uniform_marginals
-        layer = SinkhornLayer(epsilon=0.1, num_iters=50, rngs=rngs)
+        layer = SinkhornLayer(epsilon=0.1, num_iters=1000, rngs=rngs)
 
         def loss_fn(c):
             plan = layer(c, a, b)
@@ -135,7 +135,7 @@ class TestSinkhornLayer:
 
     def test_gradient_flow_through_marginals(self, rngs, cost_matrix):
         """Test that gradients flow through marginal distributions."""
-        layer = SinkhornLayer(epsilon=0.1, num_iters=50, rngs=rngs)
+        layer = SinkhornLayer(epsilon=0.1, num_iters=1000, rngs=rngs)
         a = jnp.ones(5) / 5
         b = jnp.ones(6) / 6
 

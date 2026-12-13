@@ -18,6 +18,7 @@ from diffbio.pipelines.joint_training import (
     fit_jointly,
 )
 from calibrax.metrics.functional import softmax_cross_entropy
+from datarax.core.element_batch import Element
 
 
 def _structured(
@@ -48,7 +49,7 @@ def test_gradient_reaches_each_preprocessing_parameter() -> None:
     pipeline = _pipeline()
 
     def classification(model: JointPreprocessingPipeline) -> jnp.ndarray:
-        output, _, _ = model.apply({"counts": counts}, {}, None)
+        output = model.apply(Element({"counts": counts})).data
         return softmax_cross_entropy(output["logits"], labels)
 
     grads = nnx.grad(classification)(pipeline)
@@ -86,7 +87,7 @@ def test_fit_jointly_converges_to_low_loss_and_high_accuracy() -> None:
     )
     assert isinstance(result, JointTrainingResult)
     assert result.loss_history[-1] < 0.1
-    logits = pipeline.apply({"counts": counts}, {}, None)[0]["logits"]
+    logits = pipeline.apply(Element({"counts": counts})).data["logits"]
     accuracy = float(jnp.mean(jnp.argmax(logits, axis=-1) == labels))
     assert accuracy > 0.95
 
@@ -152,7 +153,7 @@ def test_fit_jointly_is_deterministic() -> None:
 def test_frozen_apply_is_unaffected_by_joint_training() -> None:
     counts, labels = _structured(120, 50, 3, seed=7)
     reference = _pipeline(seed=2)
-    reference_logits = np.asarray(reference.apply({"counts": counts}, {}, None)[0]["logits"])
+    reference_logits = np.asarray(reference.apply(Element({"counts": counts})).data["logits"])
 
     trained = _pipeline(seed=2)
     fit_jointly(trained, counts, labels, config=JointTrainingConfig(n_steps=20))
@@ -162,7 +163,7 @@ def test_frozen_apply_is_unaffected_by_joint_training() -> None:
     # exactly (training one instance does not perturb the shared code path).
     fresh = _pipeline(seed=2)
     np.testing.assert_array_equal(
-        np.asarray(fresh.apply({"counts": counts}, {}, None)[0]["logits"]), reference_logits
+        np.asarray(fresh.apply(Element({"counts": counts})).data["logits"]), reference_logits
     )
 
 

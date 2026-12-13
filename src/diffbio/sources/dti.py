@@ -13,8 +13,8 @@ import numpy as np
 from flax import nnx
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
-from datarax.typing import Element
+from datarax.core.data_source import DataSourceModule, RecordIdentity
+from datarax.core.element_batch import Element
 
 DTI_DATASET_CONTRACT_KEYS = (
     "pair_ids",
@@ -145,6 +145,11 @@ def build_paired_dti_batch(
 
 class _BaseDTISource(DataSourceModule):
     """Shared DTI source implementation for dataset-specific wrappers."""
+
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
 
     _data: list[Element] = nnx.data()
 

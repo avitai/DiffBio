@@ -37,6 +37,7 @@ from diffbio.operators.singlecell import (
     SoftClusteringConfig,
     SoftKMeansClustering,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -198,29 +199,26 @@ class SingleCellPipeline(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Array],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Array], dict[str, Any], dict[str, Any] | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply the full single-cell analysis pipeline.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - counts: Float[Array, "n_cells n_genes"]
                 - ambient_profile: Float[Array, "n_genes"]
                 - batch_labels: Int[Array, "n_cells"]
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
             key: The record's PRNG key; each stage draws from a key folded from it by
                 its position, and the per-cell normalizer from one split per cell.
             stats: Optional statistics dict.
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains
+            Transformed Element where output_data contains
             all input keys plus analysis outputs.
         """
+        data = element.data
         counts = data["counts"]
         n_cells = counts.shape[0]
         record_key = require_key(key, self)
@@ -232,7 +230,7 @@ class SingleCellPipeline(OperatorModule):
                 "counts": counts,
                 "ambient_profile": data["ambient_profile"],
             }
-            ambient_result, _, _ = self.ambient_removal.apply(ambient_data, {}, None, stage_keys[0])
+            ambient_result = self.ambient_removal.apply(Element(ambient_data), stage_keys[0]).data
             decontaminated = ambient_result["decontaminated_counts"]
         else:
             decontaminated = counts
@@ -245,7 +243,7 @@ class SingleCellPipeline(OperatorModule):
             # Compute library size (total counts per cell)
             library_size = cell_counts.sum()
             vae_data = {"counts": cell_counts, "library_size": library_size}
-            result, _, _ = self.vae_normalizer.apply(vae_data, {}, None, cell_key)
+            result = self.vae_normalizer.apply(Element(vae_data), cell_key).data
             return result
 
         # Use vmap for batch processing, one key per cell
@@ -263,7 +261,7 @@ class SingleCellPipeline(OperatorModule):
                 "embeddings": latent,
                 "batch_labels": data["batch_labels"],
             }
-            batch_result, _, _ = self.batch_correction.apply(batch_data, {}, None, stage_keys[2])
+            batch_result = self.batch_correction.apply(Element(batch_data), stage_keys[2]).data
             corrected_embeddings = batch_result["corrected_embeddings"]
         else:
             corrected_embeddings = latent
@@ -271,7 +269,7 @@ class SingleCellPipeline(OperatorModule):
         # Step 4: Dimensionality reduction (optional)
         if self.dim_reduction is not None:
             umap_data = {"features": corrected_embeddings}
-            umap_result, _, _ = self.dim_reduction.apply(umap_data, {}, None, stage_keys[3])
+            umap_result = self.dim_reduction.apply(Element(umap_data), stage_keys[3]).data
             embeddings_2d = umap_result["embedding"]  # UMAP outputs singular "embedding"
         else:
             # Use first 2 dimensions of latent if no UMAP
@@ -280,7 +278,7 @@ class SingleCellPipeline(OperatorModule):
         # Step 5: Clustering (optional)
         if self.clustering is not None:
             cluster_data = {"embeddings": corrected_embeddings}
-            cluster_result, _, _ = self.clustering.apply(cluster_data, {}, None, stage_keys[4])
+            cluster_result = self.clustering.apply(Element(cluster_data), stage_keys[4]).data
             cluster_assignments = cluster_result["cluster_assignments"]
         else:
             # Return uniform assignments if no clustering
@@ -301,7 +299,7 @@ class SingleCellPipeline(OperatorModule):
         if self.ambient_removal is not None:
             output_data["decontaminated_counts"] = decontaminated
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)
 
 
 def create_single_cell_pipeline(

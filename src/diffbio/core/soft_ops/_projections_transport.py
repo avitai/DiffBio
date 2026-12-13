@@ -29,7 +29,7 @@ from diffbio.core.soft_ops._utils import validate_softness
 
 # -- Optional dependency: optimistix (L-BFGS solver) ----------------------
 try:
-    import optimistix as optx
+    import optimistix as optx  # pyright: ignore[reportMissingImports]
 
     HAS_OPTIMISTIX = True
 except ImportError:
@@ -37,7 +37,7 @@ except ImportError:
 
 # -- Optional dependency: lineax (linear solvers) -------------------------
 try:
-    import lineax as lx
+    import lineax as lx  # pyright: ignore[reportMissingImports]
 
     HAS_LINEAX = True
 except ImportError:
@@ -45,9 +45,9 @@ except ImportError:
 
 # -- Optional dependency: OTT-JAX (Sinkhorn solver) -----------------------
 try:
-    from ott.geometry import geometry
-    from ott.problems.linear import linear_problem
-    from ott.solvers.linear import (
+    from ott.geometry import geometry  # pyright: ignore[reportMissingImports]
+    from ott.problems.linear import linear_problem  # pyright: ignore[reportMissingImports]
+    from ott.solvers.linear import (  # pyright: ignore[reportMissingImports]
         implicit_differentiation as idiff,
         sinkhorn,
     )

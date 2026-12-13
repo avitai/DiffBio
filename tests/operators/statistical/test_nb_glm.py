@@ -15,6 +15,7 @@ from diffbio.operators.statistical.nb_glm import (
     DifferentiableNBGLM,
     NBGLMConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestNBGLMConfig:
@@ -151,7 +152,7 @@ class TestDifferentiableNBGLM:
         config = NBGLMConfig(n_features=100, n_covariates=2)
         op = DifferentiableNBGLM(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "log_likelihood" in transformed_data
         assert jnp.isfinite(transformed_data["log_likelihood"])
@@ -161,7 +162,7 @@ class TestDifferentiableNBGLM:
         config = NBGLMConfig(n_features=100, n_covariates=2)
         op = DifferentiableNBGLM(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "predicted_mean" in transformed_data
         assert transformed_data["predicted_mean"].shape == (100,)
@@ -171,7 +172,7 @@ class TestDifferentiableNBGLM:
         config = NBGLMConfig(n_features=100, n_covariates=2)
         op = DifferentiableNBGLM(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "counts" in transformed_data
         assert jnp.allclose(transformed_data["counts"], sample_data["counts"])
@@ -232,7 +233,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return -transformed["log_likelihood"]  # Negative for minimization
 
         loss, grads = loss_fn(op)
@@ -252,7 +253,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return -transformed["log_likelihood"]
 
         loss, grads = loss_fn(op)
@@ -276,9 +277,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert jnp.isfinite(transformed["log_likelihood"])
 
     def test_predict_is_jit_compatible(self, rngs):
@@ -310,7 +311,7 @@ class TestEdgeCases:
         size_factor = jnp.array(1.0)
         data = {"counts": counts, "design": design, "size_factor": size_factor}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])
 
     def test_high_counts(self, rngs):
@@ -323,7 +324,7 @@ class TestEdgeCases:
         size_factor = jnp.array(10.0)
         data = {"counts": counts, "design": design, "size_factor": size_factor}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])
 
     def test_single_covariate(self, rngs):
@@ -336,7 +337,7 @@ class TestEdgeCases:
         size_factor = jnp.array(1.0)
         data = {"counts": counts, "design": design, "size_factor": size_factor}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])
 
     def test_many_covariates(self, rngs):
@@ -349,7 +350,7 @@ class TestEdgeCases:
         size_factor = jnp.array(1.0)
         data = {"counts": counts, "design": design, "size_factor": size_factor}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])
 
     def test_small_size_factor(self, rngs):
@@ -362,5 +363,5 @@ class TestEdgeCases:
         size_factor = jnp.array(0.1)
         data = {"counts": counts, "design": design, "size_factor": size_factor}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["log_likelihood"])

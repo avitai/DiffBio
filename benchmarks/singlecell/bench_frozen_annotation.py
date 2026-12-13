@@ -26,6 +26,7 @@ from benchmarks.singlecell.frozen_annotation_baseline import (
 )
 from diffbio.operators.foundation_models import LinearEmbeddingProbe
 from diffbio.sources.immune_human import ImmuneHumanConfig, ImmuneHumanSource
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ class FrozenAnnotationBaselineBenchmark(DiffBioBenchmark):
         train_labels = outcome.train_labels
 
         def loss_fn(model: LinearEmbeddingProbe, batch_data: dict[str, Any]) -> jnp.ndarray:
-            batch_result, _, _ = model.apply(batch_data, {}, None)
+            batch_result = model.apply(Element(batch_data)).data
             log_probs = jax.nn.log_softmax(batch_result["logits"], axis=-1)
             return -jnp.mean(log_probs[jnp.arange(train_labels.shape[0]), train_labels])
 
@@ -110,7 +111,7 @@ class FrozenAnnotationBaselineBenchmark(DiffBioBenchmark):
             "loss_fn": loss_fn,
             "n_items": int(outcome.test_features.shape[0]),
             "iterate_fn": lambda: outcome.probe.apply(
-                {"embeddings": outcome.test_features}, {}, None
+                Element({"embeddings": outcome.test_features})
             ),
             "task_name": "cell_annotation",
             "operator_name": "LinearEmbeddingProbe",

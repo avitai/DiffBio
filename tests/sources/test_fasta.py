@@ -212,7 +212,7 @@ class TestFastaSourceBasic:
         source = FastaSource(config)
 
         elem = source[0]
-        assert "idx" in elem.metadata
+        assert "idx" in elem.data
         assert elem.data["sequence_id"] == "seq1"
 
 

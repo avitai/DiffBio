@@ -13,13 +13,14 @@ import jax
 import jax.numpy as jnp
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
-from datarax.core.operator import OperatorModule
+from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
-from diffbio.configs import ClassifierConfig
+from diffbio.configs import ClassifierConfig, require_stochastic_for_dropout
 from diffbio.constants import DEFAULT_PILEUP_WINDOW_SIZE, DNA_ALPHABET_SIZE
 from diffbio.utils.nn_utils import ARTIFEX_RELU_MLP_KWARGS
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,11 @@ class VariantClassifierConfig(ClassifierConfig):
     """
 
     input_window: int = DEFAULT_PILEUP_WINDOW_SIZE
+
+    def __post_init__(self) -> None:
+        """Validate configuration."""
+        super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class VariantClassifier(OperatorModule):
@@ -89,19 +95,22 @@ class VariantClassifier(OperatorModule):
     def classify(
         self,
         pileup_window: Float[Array, "window_size 4"],
+        *,
+        rngs: nnx.Rngs | None = None,
     ) -> Float[Array, "num_classes"]:
         """Classify variant from pileup window.
 
         Args:
             pileup_window: Pileup data for window around position.
                 Shape: (window_size, 4) with nucleotide distributions.
+            rngs: Optional dropout RNGs for call-time dropout.
 
         Returns:
             Logits for each variant class. Shape: (num_classes,).
         """
         # Flatten pileup window
         x = pileup_window.reshape(-1)
-        backbone_output = self.backbone(x)
+        backbone_output = self.backbone(x, rngs=rngs)
         if isinstance(backbone_output, tuple):
             raise TypeError("VariantClassifier backbone must return a single tensor output.")
         x = backbone_output
@@ -113,12 +122,10 @@ class VariantClassifier(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply variant classification to pileup data.
 
         This method implements the OperatorModule interface for batch processing.
@@ -128,26 +135,26 @@ class VariantClassifier(OperatorModule):
         while adding classification result keys.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "pileup_window": Pileup data around position (window_size, 4)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains input pileup_window plus logits and
                   probabilities
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         import jax.nn
 
         pileup_window = data["pileup_window"]
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
 
         # Classify
-        logits = self.classify(pileup_window)
+        logits = self.classify(pileup_window, rngs=rngs)
 
         # Build output data - preserve input keys for Datarax vmap compatibility
         transformed_data = {
@@ -156,7 +163,7 @@ class VariantClassifier(OperatorModule):
             "probabilities": jax.nn.softmax(logits),
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 @dataclass(frozen=True)
@@ -280,28 +287,24 @@ class CellTypeAwareVariantClassifier(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply cell-type-aware variant classification.
 
         Computes per-type variant probabilities and aggregates them using
         cell-type assignment weights.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "pileup": Pileup data, shape (n, channels, width).
                 - "cell_type_assignments": Soft cell-type weights, shape (n, n_cell_types).
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains all input keys plus:
                     - "variant_probabilities": Aggregated probabilities (n, n_classes)
                     - "per_type_probabilities": Per-type probabilities
@@ -309,6 +312,7 @@ class CellTypeAwareVariantClassifier(OperatorModule):
                 - state passed through unchanged
                 - metadata passed through unchanged
         """
+        data = element.data
         pileup = data["pileup"]
         cell_type_assignments = data["cell_type_assignments"]
 
@@ -329,4 +333,4 @@ class CellTypeAwareVariantClassifier(OperatorModule):
             "per_type_probabilities": per_type_probs,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

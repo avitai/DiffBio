@@ -8,6 +8,7 @@ import flax.nnx as nnx
 import jax
 import jax.numpy as jnp
 import pytest
+from datarax.core.element_batch import Element
 
 
 class TestChromatinStateConfig:
@@ -89,7 +90,7 @@ class TestChromatinStateAnnotator:
         marks = jax.random.normal(jax.random.key(0), (length, num_marks))
 
         data = {"histone_marks": marks}
-        result, state, metadata = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         # Check output keys
         assert "state_probabilities" in result
@@ -110,7 +111,7 @@ class TestChromatinStateAnnotator:
         marks = jax.random.normal(jax.random.key(0), (batch_size, length, num_marks))
 
         data = {"histone_marks": marks}
-        result, state, metadata = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         # Check shapes (batched)
         assert result["state_probabilities"].shape == (
@@ -126,7 +127,7 @@ class TestChromatinStateAnnotator:
         marks = jax.random.normal(jax.random.key(0), (length, config.num_marks))
 
         data = {"histone_marks": marks}
-        result, _, _ = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         state_probs = result["state_probabilities"]
         sums = state_probs.sum(axis=-1)
@@ -138,7 +139,7 @@ class TestChromatinStateAnnotator:
         marks = jax.random.normal(jax.random.key(0), (100, config.num_marks))
 
         data = {"histone_marks": marks}
-        result, _, _ = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         state_probs = result["state_probabilities"]
         assert jnp.all(state_probs >= 0.0)
@@ -149,7 +150,7 @@ class TestChromatinStateAnnotator:
         marks = jax.random.normal(jax.random.key(0), (100, config.num_marks))
 
         data = {"histone_marks": marks}
-        result, _, _ = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         for key in ["state_probabilities", "state_posteriors"]:
             assert jnp.all(jnp.isfinite(result[key])), f"{key} contains non-finite values"
@@ -160,7 +161,7 @@ class TestChromatinStateAnnotator:
         extra_data = jnp.array([1.0, 2.0, 3.0])
 
         data = {"histone_marks": marks, "extra": extra_data}
-        result, _, _ = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         assert "extra" in result
         assert jnp.allclose(result["extra"], extra_data)
@@ -189,7 +190,7 @@ class TestChromatinStateDifferentiability:
 
         def loss_fn(op, marks):
             data = {"histone_marks": marks}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["state_probabilities"].sum()
 
         marks = jax.random.normal(jax.random.key(0), (50, config.num_marks))
@@ -205,7 +206,7 @@ class TestChromatinStateDifferentiability:
 
         def loss_fn(op, marks):
             data = {"histone_marks": marks}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["state_probabilities"].mean()
 
         marks = jax.random.normal(jax.random.key(0), (50, config.num_marks))
@@ -222,7 +223,7 @@ class TestChromatinStateDifferentiability:
 
         def loss_fn(op, marks):
             data = {"histone_marks": marks}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["state_probabilities"].mean()
 
         marks = jax.random.normal(jax.random.key(0), (50, config.num_marks))
@@ -239,7 +240,7 @@ class TestChromatinStateDifferentiability:
 
         def loss_fn(marks):
             data = {"histone_marks": marks}
-            result, _, _ = annotator.apply(data, {}, None)
+            result = annotator.apply(Element(data)).data
             return result["state_probabilities"].sum()
 
         marks = jax.random.normal(jax.random.key(0), (50, config.num_marks))
@@ -272,7 +273,7 @@ class TestChromatinStateJITCompatibility:
         @jax.jit
         def jit_apply(marks):
             data = {"histone_marks": marks}
-            result, _, _ = annotator.apply(data, {}, None)
+            result = annotator.apply(Element(data)).data
             return result["state_probabilities"]
 
         marks = jax.random.normal(jax.random.key(0), (50, config.num_marks))
@@ -291,7 +292,7 @@ class TestChromatinStateJITCompatibility:
         def loss_and_grad(marks):
             def loss_fn(m):
                 data = {"histone_marks": m}
-                result, _, _ = annotator.apply(data, {}, None)
+                result = annotator.apply(Element(data)).data
                 return result["state_probabilities"].sum()
 
             return jax.value_and_grad(loss_fn)(marks)
@@ -330,7 +331,7 @@ class TestChromatinStateHMMBehavior:
         marks = jax.random.normal(jax.random.key(0), (length, config.num_marks))
 
         data = {"histone_marks": marks}
-        result, _, _ = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         # All outputs should be finite
         assert jnp.all(jnp.isfinite(result["state_probabilities"]))
@@ -345,7 +346,7 @@ class TestChromatinStateHMMBehavior:
         marks = jax.random.normal(jax.random.key(0), (100, config.num_marks))
 
         data = {"histone_marks": marks}
-        result, _, _ = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         # Soft Viterbi produces probabilities, check they're valid
         viterbi = result["viterbi_path"]
@@ -397,7 +398,7 @@ class TestCellTypeConditionedEmission:
         cell_type = jax.nn.softmax(jax.random.normal(jax.random.key(1), (num_cell_types,)))
 
         data = {"histone_marks": marks, "cell_type": cell_type}
-        result, _, _ = conditioned_annotator.apply(data, {}, None)
+        result = conditioned_annotator.apply(Element(data)).data
 
         assert result["state_probabilities"].shape == (length, conditioned_config.num_states)
         assert "gamma" in result
@@ -411,7 +412,7 @@ class TestCellTypeConditionedEmission:
         )
 
         data = {"histone_marks": marks, "cell_type": cell_type}
-        result, _, _ = conditioned_annotator.apply(data, {}, None)
+        result = conditioned_annotator.apply(Element(data)).data
 
         for key in ["state_probabilities", "state_posteriors", "gamma"]:
             assert jnp.all(jnp.isfinite(result[key])), f"{key} has non-finite values"
@@ -439,12 +440,12 @@ class TestCellTypeConditionedEmission:
         )
 
         # Unconditioned
-        result_uncond, _, _ = uncond_annotator.apply({"histone_marks": marks}, {}, None)
+        result_uncond = uncond_annotator.apply(Element({"histone_marks": marks})).data
 
         # Conditioned
-        result_cond, _, _ = cond_annotator.apply(
-            {"histone_marks": marks, "cell_type": cell_type}, {}, None
-        )
+        result_cond = cond_annotator.apply(
+            Element({"histone_marks": marks, "cell_type": cell_type})
+        ).data
 
         # Outputs should differ (different emission model)
         assert not jnp.allclose(
@@ -462,12 +463,12 @@ class TestCellTypeConditionedEmission:
         cell_type_a = jnp.array([1.0, 0.0, 0.0])
         cell_type_b = jnp.array([0.0, 0.0, 1.0])
 
-        result_a, _, _ = conditioned_annotator.apply(
-            {"histone_marks": marks, "cell_type": cell_type_a}, {}, None
-        )
-        result_b, _, _ = conditioned_annotator.apply(
-            {"histone_marks": marks, "cell_type": cell_type_b}, {}, None
-        )
+        result_a = conditioned_annotator.apply(
+            Element({"histone_marks": marks, "cell_type": cell_type_a})
+        ).data
+        result_b = conditioned_annotator.apply(
+            Element({"histone_marks": marks, "cell_type": cell_type_b})
+        ).data
 
         # Different cell types should produce different state assignments
         assert not jnp.allclose(
@@ -485,7 +486,7 @@ class TestCellTypeConditionedEmission:
         )
 
         data = {"histone_marks": marks, "cell_type": cell_type}
-        result, _, _ = conditioned_annotator.apply(data, {}, None)
+        result = conditioned_annotator.apply(Element(data)).data
 
         gamma = result["gamma"]
         # Gamma should sum to 1 over states at each position
@@ -504,7 +505,7 @@ class TestCellTypeConditionedEmission:
                 jax.random.normal(jax.random.key(1), (conditioned_config.num_cell_types,))
             )
             data = {"histone_marks": marks, "cell_type": cell_type}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["state_probabilities"].sum()
 
         marks = jax.random.normal(jax.random.key(0), (50, conditioned_config.num_marks))
@@ -523,7 +524,7 @@ class TestCellTypeConditionedEmission:
         @jax.jit
         def jit_apply(marks, cell_type):
             data = {"histone_marks": marks, "cell_type": cell_type}
-            result, _, _ = annotator.apply(data, {}, None)
+            result = annotator.apply(Element(data)).data
             return result["state_probabilities"]
 
         marks = jax.random.normal(jax.random.key(0), (50, conditioned_config.num_marks))
@@ -552,7 +553,7 @@ class TestCellTypeConditionedEmission:
 
         marks = jax.random.normal(jax.random.key(0), (50, config.num_marks))
         data = {"histone_marks": marks}
-        result, _, _ = annotator.apply(data, {}, None)
+        result = annotator.apply(Element(data)).data
 
         # No gamma key when conditioning is disabled
         assert "gamma" not in result

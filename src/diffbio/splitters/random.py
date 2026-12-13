@@ -74,7 +74,7 @@ class RandomSplitter(SplitterModule):
         Returns:
             SplitResult with randomly assigned train/valid/test indices
         """
-        n = len(data_source)
+        n = self._source_length(data_source)
         train_end = int(self.config.train_frac * n)
         valid_end = int((self.config.train_frac + self.config.valid_frac) * n)
 
@@ -98,7 +98,7 @@ class RandomSplitter(SplitterModule):
         Returns:
             List of (train_indices, val_indices) tuples for each fold
         """
-        n = len(data_source)
+        n = self._source_length(data_source)
 
         indices = jax.random.permutation(self._split_key(), jnp.arange(n))
         fold_size = n // k
@@ -166,9 +166,8 @@ class StratifiedSplitter(SplitterModule):
             SplitResult with stratified train/valid/test indices
         """
         # Extract labels from data source
-        labels = jnp.array(
-            [data_source[i].data[self.config.label_key] for i in range(len(data_source))]
-        )
+        total_size = self._source_length(data_source)
+        labels = jnp.array([data_source[i].data[self.config.label_key] for i in range(total_size)])
 
         # Group indices by class
         unique_labels = jnp.unique(labels)

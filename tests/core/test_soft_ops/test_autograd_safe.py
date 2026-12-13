@@ -25,11 +25,11 @@ class TestSqrt:
 
         assert float(sqrt(jnp.array(0.0))) == 0.0
 
-    def test_negative_returns_zero(self) -> None:
+    def test_negative_and_nan_propagate_nan(self) -> None:
         from diffbio.core.soft_ops.autograd_safe import sqrt
 
-        x = jnp.array([-1.0, -5.0])
-        assert jnp.allclose(sqrt(x), jnp.zeros(2))
+        x = jnp.array([-1.0, -5.0, jnp.nan])
+        assert bool(jnp.all(jnp.isnan(sqrt(x))))
 
     def test_gradient_at_zero_is_finite(self) -> None:
         from diffbio.core.soft_ops.autograd_safe import sqrt
@@ -149,10 +149,11 @@ class TestLog:
 
         assert float(log(jnp.array(0.0))) == 0.0
 
-    def test_negative_returns_zero(self) -> None:
+    def test_negative_and_nan_propagate_nan(self) -> None:
         from diffbio.core.soft_ops.autograd_safe import log
 
-        assert float(log(jnp.array(-5.0))) == 0.0
+        x = jnp.array([-5.0, jnp.nan])
+        assert bool(jnp.all(jnp.isnan(log(x))))
 
     def test_gradient_at_zero_is_finite(self) -> None:
         from diffbio.core.soft_ops.autograd_safe import log

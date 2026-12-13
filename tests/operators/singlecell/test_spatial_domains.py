@@ -18,6 +18,7 @@ from diffbio.operators.singlecell.spatial_domains import (
     PASTEAlignmentConfig,
     SpatialDomainConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # =============================================================================
@@ -156,7 +157,7 @@ class TestSpatialDomain:
     ) -> None:
         """Test that domain_assignments and spatial_embeddings are present."""
         op = DifferentiableSpatialDomain(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert "domain_assignments" in result
         assert "spatial_embeddings" in result
 
@@ -169,7 +170,7 @@ class TestSpatialDomain:
         """Test output shapes match (n_cells, n_domains) and (n_cells, hidden_dim)."""
         n_cells = 30
         op = DifferentiableSpatialDomain(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert result["domain_assignments"].shape == (n_cells, config.n_domains)
         assert result["spatial_embeddings"].shape == (n_cells, config.hidden_dim)
 
@@ -181,7 +182,7 @@ class TestSpatialDomain:
     ) -> None:
         """Test that domain assignment probabilities sum to 1 along domain axis."""
         op = DifferentiableSpatialDomain(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         row_sums = jnp.sum(result["domain_assignments"], axis=-1)
         assert jnp.allclose(row_sums, 1.0, atol=1e-5)
 
@@ -193,7 +194,7 @@ class TestSpatialDomain:
     ) -> None:
         """Test that all spatial embeddings are finite."""
         op = DifferentiableSpatialDomain(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert jnp.isfinite(result["spatial_embeddings"]).all()
         assert jnp.isfinite(result["domain_assignments"]).all()
 
@@ -229,7 +230,7 @@ class TestSpatialDomain:
         )
         op = DifferentiableSpatialDomain(config, rngs=rngs)
         data = {"counts": counts, "spatial_coords": spatial_coords}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assignments = result["domain_assignments"]  # (30, 3)
 
@@ -282,7 +283,7 @@ class TestPASTEAlignment:
     ) -> None:
         """Test that transport_plan and aligned_coords are present."""
         op = DifferentiablePASTEAlignment(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert "transport_plan" in result
         assert "aligned_coords" in result
 
@@ -295,7 +296,7 @@ class TestPASTEAlignment:
         """Test transport_plan shape (n1, n2) and aligned_coords shape (n2, 2)."""
         n1, n2 = 15, 15
         op = DifferentiablePASTEAlignment(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert result["transport_plan"].shape == (n1, n2)
         assert result["aligned_coords"].shape == (n2, 2)
 
@@ -308,7 +309,7 @@ class TestPASTEAlignment:
         """Test that transport plan row/column sums approximate uniform distributions."""
         n1, n2 = 15, 15
         op = DifferentiablePASTEAlignment(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         plan = result["transport_plan"]
 
         # Row marginals should approximate 1/n1
@@ -335,7 +336,7 @@ class TestPASTEAlignment:
     ) -> None:
         """Test that all aligned coordinates are finite."""
         op = DifferentiablePASTEAlignment(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert jnp.isfinite(result["aligned_coords"]).all()
         assert jnp.isfinite(result["transport_plan"]).all()
 
@@ -363,7 +364,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableSpatialDomain) -> jax.Array:
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return jnp.sum(result["domain_assignments"])
 
         _, grads = loss_fn(op)
@@ -375,15 +376,17 @@ class TestGradientFlow:
         config = PASTEAlignmentConfig(
             alpha=0.1,
             sinkhorn_epsilon=0.1,
-            sinkhorn_iters=50,
+            sinkhorn_iters=100,
         )
         op = DifferentiablePASTEAlignment(config, rngs=rngs)
         data = _make_paste_data(n_cells_slice1=10, n_cells_slice2=10, n_genes=20, seed=2)
 
         def loss_fn(counts1: jax.Array) -> jax.Array:
             d = {**data, "slice1_counts": counts1}
-            result, _, _ = op.apply(d, {}, None)
-            return jnp.sum(result["transport_plan"])
+            result = op.apply(Element(d)).data
+            # Squared Frobenius norm of the plan: sum(P) == 1 identically for a
+            # converged balanced OT plan so its gradient is identically zero.
+            return jnp.sum(result["transport_plan"] ** 2)
 
         grad = jax.grad(loss_fn)(data["slice1_counts"])
         assert grad.shape == data["slice1_counts"].shape
@@ -414,9 +417,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(d: dict, s: dict) -> tuple:
-            return op.apply(d, s, None)
+            return op.apply(Element(d, state=s))
 
-        result, _, _ = jit_apply(data, {})
+        result = (jit_apply(data, {})).data
+
         assert jnp.isfinite(result["domain_assignments"]).all()
         assert jnp.isfinite(result["spatial_embeddings"]).all()
 
@@ -425,16 +429,17 @@ class TestJITCompatibility:
         config = PASTEAlignmentConfig(
             alpha=0.1,
             sinkhorn_epsilon=0.1,
-            sinkhorn_iters=50,
+            sinkhorn_iters=200,
         )
         op = DifferentiablePASTEAlignment(config, rngs=rngs)
         data = _make_paste_data(n_cells_slice1=10, n_cells_slice2=10, n_genes=20, seed=4)
 
         @jax.jit
         def jit_apply(d: dict, s: dict) -> tuple:
-            return op.apply(d, s, None)
+            return op.apply(Element(d, state=s))
 
-        result, _, _ = jit_apply(data, {})
+        result = (jit_apply(data, {})).data
+
         assert jnp.isfinite(result["transport_plan"]).all()
         assert jnp.isfinite(result["aligned_coords"]).all()
 
@@ -459,7 +464,7 @@ class TestEdgeCases:
         )
         op = DifferentiableSpatialDomain(config, rngs=rngs)
         data = _make_spatial_data(n_cells=5, n_genes=20, seed=10)
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["domain_assignments"].shape == (5, 3)
         assert result["spatial_embeddings"].shape == (5, 16)
         assert jnp.isfinite(result["domain_assignments"]).all()
@@ -477,7 +482,7 @@ class TestEdgeCases:
         )
         op = DifferentiableSpatialDomain(config, rngs=rngs)
         data = _make_spatial_data(n_cells=15, n_genes=20, seed=11)
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         # With 1 domain, all assignments should be 1.0
         assert result["domain_assignments"].shape == (15, 1)
         assert jnp.allclose(result["domain_assignments"], 1.0, atol=1e-5)
@@ -487,11 +492,11 @@ class TestEdgeCases:
         config = PASTEAlignmentConfig(
             alpha=0.1,
             sinkhorn_epsilon=0.1,
-            sinkhorn_iters=50,
+            sinkhorn_iters=200,
         )
         op = DifferentiablePASTEAlignment(config, rngs=rngs)
         data = _make_paste_data(n_cells_slice1=10, n_cells_slice2=20, n_genes=20, seed=12)
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["transport_plan"].shape == (10, 20)
         assert result["aligned_coords"].shape == (20, 2)
         assert jnp.isfinite(result["transport_plan"]).all()

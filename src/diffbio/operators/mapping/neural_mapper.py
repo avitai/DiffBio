@@ -18,11 +18,12 @@ import jax
 import jax.numpy as jnp
 from datarax.core.operator import require_key
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.configs import TemperatureConfig, require_stochastic_for_dropout
 
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -429,26 +430,22 @@ class NeuralReadMapper(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply neural read mapping.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "read": One-hot encoded read (batch, read_len, 4)
                 - "reference": One-hot encoded reference (batch, ref_len, 4)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
                 dropout is off.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "read": Original read
@@ -460,6 +457,7 @@ class NeuralReadMapper(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         read = data["read"]
         reference = data["reference"]
 
@@ -492,4 +490,4 @@ class NeuralReadMapper(TemperatureOperator):
             "mapping_quality": mapping_quality,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

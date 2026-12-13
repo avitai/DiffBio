@@ -13,6 +13,7 @@ from diffbio.operators.normalization.arcsinh_cofactor import (
     ArcsinhCofactorConfig,
     arcsinh_transform,
 )
+from datarax.core.element_batch import Element
 
 _DEFAULT_COFACTOR = 5.0
 
@@ -44,7 +45,7 @@ def test_operator_init_reproduces_frozen_arcsinh() -> None:
     """Init-at-frozen: cofactor_init=5 reproduces the frozen arcsinh(x/5) exactly."""
     intensities = _intensities(24, seed=1)
     operator = _operator(24)
-    transformed = operator.apply({"intensities": intensities}, {}, None)[0]["transformed"]
+    transformed = operator.apply(Element({"intensities": intensities})).data["transformed"]
     expected = jnp.arcsinh(intensities / _DEFAULT_COFACTOR)
     np.testing.assert_allclose(np.asarray(transformed), np.asarray(expected), atol=1e-5)
 
@@ -58,7 +59,7 @@ def test_per_channel_cofactor_applies_independently() -> None:
     operator = _operator(4)
     cofactors = jnp.asarray([1.0, 2.0, 5.0, 10.0], dtype=jnp.float32)
     operator.raw_cofactor.value = jnp.log(jnp.expm1(cofactors))
-    transformed = operator.apply({"intensities": intensities}, {}, None)[0]["transformed"]
+    transformed = operator.apply(Element({"intensities": intensities})).data["transformed"]
     expected = jnp.arcsinh(intensities / cofactors)
     np.testing.assert_allclose(np.asarray(transformed), np.asarray(expected), atol=1e-5)
 
@@ -73,7 +74,7 @@ def test_cofactor_has_one_parameter_per_channel() -> None:
 
 def _cofactor_grad(operator: ArcsinhCofactor, intensities: jnp.ndarray) -> jnp.ndarray:
     def loss_fn(op: ArcsinhCofactor) -> jax.Array:
-        return op.apply({"intensities": intensities}, {}, None)[0]["transformed"].sum()
+        return op.apply(Element({"intensities": intensities})).data["transformed"].sum()
 
     grads = nnx.grad(loss_fn)(operator)
     return grads.raw_cofactor.value
@@ -110,10 +111,10 @@ def test_vmap_over_cells_matches_per_cell() -> None:
     operator = _operator(8)
     cells = jnp.stack([_intensities(8, seed=s) for s in range(5)])
     batched = jax.vmap(
-        lambda cell: operator.apply({"intensities": cell}, {}, None)[0]["transformed"]
+        lambda cell: operator.apply(Element({"intensities": cell})).data["transformed"]
     )(cells)
     per_cell = jnp.stack(
-        [operator.apply({"intensities": c}, {}, None)[0]["transformed"] for c in cells]
+        [operator.apply(Element({"intensities": c})).data["transformed"] for c in cells]
     )
     np.testing.assert_allclose(np.asarray(batched), np.asarray(per_cell), atol=1e-6)
 

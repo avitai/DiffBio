@@ -16,6 +16,7 @@ References:
 import jax
 import jax.numpy as jnp
 import pytest
+from datarax.core.element_batch import Element
 
 
 # =============================================================================
@@ -244,7 +245,7 @@ class TestDeepVariantStylePileupBasic:
             "positions": sample_positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         # Output shape should be (max_reads, window_size, num_channels)
         assert "pileup_image" in result
@@ -278,7 +279,7 @@ class TestDeepVariantStylePileupBasic:
             "positions": sample_positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
         assert jnp.all(jnp.isfinite(result["pileup_image"]))
 
     def test_output_values_normalized(
@@ -309,7 +310,7 @@ class TestDeepVariantStylePileupBasic:
             "positions": sample_positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
         pileup_image = result["pileup_image"]
 
         # All values should be in [0, 1] range
@@ -350,7 +351,7 @@ class TestDeepVariantPileupChannels:
             "positions": sample_positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
         pileup_image = result["pileup_image"]
 
         # Base channels should be first 4 channels
@@ -385,7 +386,7 @@ class TestDeepVariantPileupChannels:
             "positions": sample_positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
         quality_channel = result["pileup_image"][:, :, 0]
 
         # Quality should be normalized to [0, 1]
@@ -415,7 +416,7 @@ class TestDeepVariantPileupChannels:
             "positions": sample_positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
         strand_channel = result["pileup_image"][:, :, 0]
 
         # Strand values should be 0 or 1 (with small tolerance for soft values)
@@ -459,7 +460,7 @@ class TestDeepVariantPileupDifferentiability:
                 "strands": sample_strands,
                 "positions": sample_positions,
             }
-            result, _, _ = pileup.apply(data, {}, None)
+            result = pileup.apply(Element(data)).data
             return jnp.sum(result["pileup_image"])
 
         grad = jax.grad(loss_fn)(sample_reads)
@@ -496,7 +497,7 @@ class TestDeepVariantPileupDifferentiability:
                 "strands": sample_strands,
                 "positions": sample_positions,
             }
-            result, _, _ = pileup.apply(data, {}, None)
+            result = pileup.apply(Element(data)).data
             return jnp.sum(result["pileup_image"])
 
         grad = jax.grad(loss_fn)(sample_quality_scores)
@@ -543,7 +544,7 @@ class TestDeepVariantPileupJIT:
                 "strands": strand,
                 "positions": pos,
             }
-            result, _, _ = pileup.apply(data, {}, None)
+            result = pileup.apply(Element(data)).data
             return result["pileup_image"]
 
         result = compute(
@@ -599,7 +600,7 @@ class TestDeepVariantPileupEdgeCases:
             "positions": positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         # Output should still be (max_reads, window_size, channels)
         # Empty read slots should be zero-padded
@@ -630,7 +631,7 @@ class TestDeepVariantPileupEdgeCases:
             "positions": jnp.array([5]),
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         assert result["pileup_image"].shape == (10, 30, pileup.num_channels)
         assert jnp.all(jnp.isfinite(result["pileup_image"]))
@@ -663,7 +664,7 @@ class TestDeepVariantPileupEdgeCases:
             "positions": sample_positions,
         }
 
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         # Original data should be preserved
         assert "reads" in result

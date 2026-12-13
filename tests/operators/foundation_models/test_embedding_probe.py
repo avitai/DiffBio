@@ -11,6 +11,7 @@ from diffbio.operators.foundation_models import (
     EmbeddingProbeConfig,
     LinearEmbeddingProbe,
 )
+from datarax.core.element_batch import Element
 
 
 @pytest.fixture()
@@ -46,7 +47,7 @@ class TestLinearEmbeddingProbe:
     ) -> None:
         probe = LinearEmbeddingProbe(probe_config, rngs=nnx.Rngs(0))
 
-        result, _, _ = probe.apply(embedding_batch, {}, None)
+        result = probe.apply(Element(embedding_batch)).data
 
         assert "embeddings" in result
         assert "logits" in result
@@ -60,7 +61,7 @@ class TestLinearEmbeddingProbe:
     ) -> None:
         probe = LinearEmbeddingProbe(probe_config, rngs=nnx.Rngs(0))
 
-        result, _, _ = probe.apply(embedding_batch, {}, None)
+        result = probe.apply(Element(embedding_batch)).data
 
         assert result["logits"].shape == (5, 3)
         assert result["probabilities"].shape == (5, 3)
@@ -73,7 +74,7 @@ class TestLinearEmbeddingProbe:
     ) -> None:
         probe = LinearEmbeddingProbe(probe_config, rngs=nnx.Rngs(0))
 
-        result, _, _ = probe.apply(embedding_batch, {}, None)
+        result = probe.apply(Element(embedding_batch)).data
 
         assert jnp.allclose(jnp.sum(result["probabilities"], axis=-1), 1.0, atol=1e-5)
 
@@ -86,7 +87,7 @@ class TestLinearEmbeddingProbe:
         labels = jnp.array([0, 1, 2, 1, 0], dtype=jnp.int32)
 
         def loss_fn(model: LinearEmbeddingProbe) -> jax.Array:
-            result, _, _ = model.apply(embedding_batch, {}, None)
+            result = model.apply(Element(embedding_batch)).data
             log_probs = jax.nn.log_softmax(result["logits"], axis=-1)
             return -jnp.mean(log_probs[jnp.arange(labels.shape[0]), labels])
 
@@ -110,7 +111,7 @@ def test_probe_with_hidden_layer_trains_under_nnx_grad() -> None:
     labels = jnp.array([0, 1, 2, 1, 0], dtype=jnp.int32)
 
     def loss(module: LinearEmbeddingProbe) -> jax.Array:
-        logits = module.apply({"embeddings": embeddings}, {}, None)[0]["logits"]
+        logits = module.apply(Element({"embeddings": embeddings})).data["logits"]
         return -jnp.mean(jax.nn.log_softmax(logits)[jnp.arange(5), labels])
 
     grads = nnx.grad(loss)(probe)

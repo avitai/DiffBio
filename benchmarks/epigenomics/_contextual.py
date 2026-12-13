@@ -31,6 +31,7 @@ from diffbio.sources import (
     CONTEXTUAL_EPIGENOMICS_DATASET_CONTRACT_KEYS,
     validate_contextual_epigenomics_dataset,
 )
+from datarax.core.element_batch import Element
 
 
 _DATASET_NAME = "synthetic_contextual_epigenomics"
@@ -250,7 +251,7 @@ class ContextualEpigenomicsBenchmark(DiffBioBenchmark):
             optimizer.update(operator, grads)
 
         final_losses = compute_contextual_epigenomics_loss(operator, data)
-        result_data, _, _ = operator.apply(data, {}, None)
+        result_data = operator.apply(Element(data)).data
         logits = jnp.asarray(result_data["logits"])
         targets = jnp.asarray(data["targets"])
 
@@ -275,7 +276,7 @@ class ContextualEpigenomicsBenchmark(DiffBioBenchmark):
             "input_data": data,
             "loss_fn": loss_fn,
             "n_items": int(jnp.asarray(data["sequence"]).shape[0]),
-            "iterate_fn": lambda: operator.apply(data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(data)),
             "dataset_info": {
                 "n_examples": int(jnp.asarray(data["sequence"]).shape[0]),
                 "sequence_length": int(jnp.asarray(data["sequence"]).shape[1]),

@@ -22,10 +22,11 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from flax import nnx
 from substrax.rng import key_from
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core.base_operators import EncoderDecoderOperator
 from diffbio.operators._count_vae import CountReconstructionMixin, CountVAEBackboneMixin
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -231,28 +232,24 @@ class VAENormalizer(CountReconstructionMixin, CountVAEBackboneMixin, EncoderDeco
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply VAE normalization to count data.
 
         This method encodes the counts to latent space, samples a
         latent representation, and decodes to normalized expression.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "counts": Gene expression counts (n_genes,)
                 - "library_size": Total counts for the cell
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: The record's PRNG key; the latent sample is drawn from it.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "counts": Original counts
@@ -264,6 +261,7 @@ class VAENormalizer(CountReconstructionMixin, CountVAEBackboneMixin, EncoderDeco
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
         library_size = data["library_size"]
 
@@ -291,4 +289,4 @@ class VAENormalizer(CountReconstructionMixin, CountVAEBackboneMixin, EncoderDeco
             "log_rate": log_rate,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

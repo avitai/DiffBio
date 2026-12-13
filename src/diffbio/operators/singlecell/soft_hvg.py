@@ -29,6 +29,7 @@ from flax import nnx
 from jax.typing import ArrayLike
 
 from diffbio.core import soft_ops
+from datarax.core.element_batch import Element
 
 _DEFAULT_SOFTNESS = 0.1
 
@@ -222,18 +223,15 @@ class SoftHVG(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Gate ``data["features"]`` by the highly-variable-gene mask.
 
         Args:
-            data: Dictionary containing ``"features"`` ``(n_cells, n_genes)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"features"`` ``(n_cells,
+                n_genes)``.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -242,6 +240,7 @@ class SoftHVG(OperatorModule):
             ``"features"`` by the mask and adds ``"hvg_weights"`` (the soft mask)
             and ``"hvg_dispersion"`` (the ranking score).
         """
+        data = element.data
         del key, stats
         config: SoftHVGConfig = self.config
         mask, dispersion = soft_hvg_mask(
@@ -258,4 +257,4 @@ class SoftHVG(OperatorModule):
             "hvg_weights": mask,
             "hvg_dispersion": dispersion,
         }
-        return output_data, state, metadata
+        return element.replace(data=output_data)

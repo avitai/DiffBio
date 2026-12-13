@@ -43,6 +43,7 @@ from diffbio.operators.singlecell.trajectory import (
     FateProbabilityConfig,
     PseudotimeConfig,
 )
+from datarax.core.element_batch import Element
 
 # Small dims for fast tests
 N_CELLS = 20
@@ -68,7 +69,7 @@ class TestSingleCellPipeline:
         )
         simulator = DifferentiableSimulator(sim_config, rngs=rngs)
         rp = jax.random.key(0)
-        sim_data, sim_state, sim_meta = simulator.apply({}, {}, None, key=rp)
+        sim_data = simulator.apply(Element({}), key=rp).data
 
         assert sim_data["counts"].shape == (N_CELLS, N_GENES)
         assert sim_data["group_labels"].shape == (N_CELLS,)
@@ -84,9 +85,9 @@ class TestSingleCellPipeline:
             hidden_dims=HIDDEN_DIMS,
         )
         normalizer = VAENormalizer(vae_config, rngs=rngs)
-        vae_data, _, _ = normalizer.apply(
-            {"counts": cell_counts, "library_size": library_size}, {}, None, jax.random.key(0)
-        )
+        vae_data = normalizer.apply(
+            Element({"counts": cell_counts, "library_size": library_size}), jax.random.key(0)
+        ).data
 
         assert vae_data["normalized"].shape == (N_GENES,)
         assert vae_data["latent_z"].shape == (LATENT_DIM,)
@@ -94,7 +95,7 @@ class TestSingleCellPipeline:
         # Step 3: Diffusion impute on the original counts
         imp_config = DiffusionImputerConfig(n_neighbors=3, diffusion_t=2)
         imputer = DifferentiableDiffusionImputer(imp_config, rngs=rngs)
-        imp_data, _, _ = imputer.apply({"counts": counts}, {}, None)
+        imp_data = imputer.apply(Element({"counts": counts})).data
 
         assert imp_data["imputed_counts"].shape == (N_CELLS, N_GENES)
         assert imp_data["diffusion_operator"].shape == (N_CELLS, N_CELLS)
@@ -115,9 +116,9 @@ class TestSingleCellPipeline:
             hidden_dims=HIDDEN_DIMS,
         )
         normalizer = VAENormalizer(vae_config, rngs=rngs)
-        vae_data, _, _ = normalizer.apply(
-            {"counts": cell_counts, "library_size": library_size}, {}, None, jax.random.key(0)
-        )
+        vae_data = normalizer.apply(
+            Element({"counts": cell_counts, "library_size": library_size}), jax.random.key(0)
+        ).data
 
         assert "latent_z" in vae_data
         assert vae_data["latent_z"].shape == (LATENT_DIM,)
@@ -132,7 +133,7 @@ class TestSingleCellPipeline:
             hidden_dims=HIDDEN_DIMS,
         )
         annotator = DifferentiableCellAnnotator(ann_config, rngs=rngs)
-        ann_data, _, _ = annotator.apply({"counts": counts}, {}, None, key=jax.random.key(0))
+        ann_data = annotator.apply(Element({"counts": counts}), key=jax.random.key(0)).data
 
         assert ann_data["cell_type_probabilities"].shape == (N_CELLS, N_CELL_TYPES)
         assert ann_data["cell_type_labels"].shape == (N_CELLS,)
@@ -157,7 +158,7 @@ class TestSingleCellPipeline:
             root_cell_index=0,
         )
         pseudotime_op = DifferentiablePseudotime(pt_config, rngs=rngs)
-        pt_data, _, _ = pseudotime_op.apply({"embeddings": embeddings}, {}, None)
+        pt_data = pseudotime_op.apply(Element({"embeddings": embeddings})).data
 
         assert pt_data["pseudotime"].shape == (N_CELLS,)
         assert pt_data["transition_matrix"].shape == (N_CELLS, N_CELLS)
@@ -170,14 +171,14 @@ class TestSingleCellPipeline:
         terminal_states = jnp.array([N_CELLS - 2, N_CELLS - 1])
         fate_config = FateProbabilityConfig(n_macrostates=n_terminal)
         fate_op = DifferentiableFateProbability(fate_config, rngs=rngs)
-        fate_data, _, _ = fate_op.apply(
-            {
-                "transition_matrix": pt_data["transition_matrix"],
-                "terminal_states": terminal_states,
-            },
-            {},
-            None,
-        )
+        fate_data = fate_op.apply(
+            Element(
+                {
+                    "transition_matrix": pt_data["transition_matrix"],
+                    "terminal_states": terminal_states,
+                }
+            )
+        ).data
 
         assert fate_data["fate_probabilities"].shape == (N_CELLS, n_terminal)
         assert fate_data["macrostates"].shape == (N_CELLS,)
@@ -201,20 +202,18 @@ class TestSingleCellPipeline:
         def pipeline(counts: jax.Array) -> dict[str, jax.Array]:
             """Chain three operators under JIT."""
             # Impute
-            imp_data, _, _ = imputer.apply({"counts": counts}, {}, None)
+            imp_data = imputer.apply(Element({"counts": counts})).data
             # Use imputed counts as embeddings for trajectory
-            pt_data, _, _ = pseudotime_op.apply(
-                {"embeddings": imp_data["imputed_counts"]}, {}, None
-            )
+            pt_data = pseudotime_op.apply(Element({"embeddings": imp_data["imputed_counts"]})).data
             # Fate from transition matrix
-            fate_data, _, _ = fate_op.apply(
-                {
-                    "transition_matrix": pt_data["transition_matrix"],
-                    "terminal_states": terminal_states,
-                },
-                {},
-                None,
-            )
+            fate_data = fate_op.apply(
+                Element(
+                    {
+                        "transition_matrix": pt_data["transition_matrix"],
+                        "terminal_states": terminal_states,
+                    }
+                )
+            ).data
             return {
                 "imputed_counts": imp_data["imputed_counts"],
                 "pseudotime": pt_data["pseudotime"],
@@ -248,11 +247,9 @@ class TestSingleCellPipeline:
         def loss_fn(counts: jax.Array) -> jax.Array:
             """Loss over imputation -> pseudotime chain."""
             # Step 1: Impute
-            imp_data, _, _ = imputer.apply({"counts": counts}, {}, None)
+            imp_data = imputer.apply(Element({"counts": counts})).data
             # Step 2: Pseudotime from imputed counts
-            pt_data, _, _ = pseudotime_op.apply(
-                {"embeddings": imp_data["imputed_counts"]}, {}, None
-            )
+            pt_data = pseudotime_op.apply(Element({"embeddings": imp_data["imputed_counts"]})).data
             return jnp.sum(pt_data["pseudotime"])
 
         key = jax.random.key(4)
@@ -278,7 +275,7 @@ class TestSingleCellPipeline:
         )
         scorer = DifferentiableDoubletScorer(scorer_config, rngs=rngs)
         rp = jax.random.key(10)
-        result, _, _ = scorer.apply({"counts": counts}, {}, None, key=rp)
+        result = scorer.apply(Element({"counts": counts}), key=rp).data
 
         assert result["doublet_scores"].shape == (N_CELLS,)
         assert result["predicted_doublets"].shape == (N_CELLS,)
@@ -297,7 +294,7 @@ class TestSingleCellPipeline:
 
         def loss_fn(counts: jax.Array) -> jax.Array:
             """Loss on cell-type probabilities."""
-            data, _, _ = annotator.apply({"counts": counts}, {}, None, key=jax.random.key(0))
+            data = annotator.apply(Element({"counts": counts}), key=jax.random.key(0)).data
             return jnp.sum(data["cell_type_probabilities"])
 
         key = jax.random.key(6)

@@ -23,8 +23,8 @@ import jax.numpy as jnp
 from flax import nnx
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
-from datarax.typing import Element
+from datarax.core.data_source import DataSourceModule, RecordIdentity
+from datarax.core.element_batch import Element
 
 from diffbio.sequences.dna import encode_dna_string
 from diffbio.sources._indexed_batch_source import IndexedBatchSourceMixin
@@ -91,6 +91,11 @@ class BAMSource(IndexedBatchSourceMixin, DataSourceModule):
     """
 
     # Annotate data storage for Flax NNX
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
+
     _reads: list = nnx.data()
 
     def __init__(
@@ -214,9 +219,6 @@ class BAMSource(IndexedBatchSourceMixin, DataSourceModule):
             "sequence": sequence,
             "quality_scores": quality_scores,
             "read_name": read_info["query_name"],
-        }
-
-        metadata = {
             "idx": idx,
             "reference_name": read_info["reference_name"],
             "reference_start": read_info["reference_start"],
@@ -224,7 +226,7 @@ class BAMSource(IndexedBatchSourceMixin, DataSourceModule):
             "unmapped": read_info["is_unmapped"],
         }
 
-        return Element(data=data, state={}, metadata=metadata)  # pyright: ignore[reportArgumentType]
+        return Element(data=data, state={})
 
     def __len__(self) -> int:
         """Return the number of reads in the source."""

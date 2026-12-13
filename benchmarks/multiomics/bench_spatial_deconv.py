@@ -50,6 +50,7 @@ from diffbio.operators.multiomics import (
 )
 from diffbio.sources import build_multiomics_artifact_metadata
 from diffbio.sources.seqfish import SeqFISHConfig, SeqFISHSource
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -364,7 +365,7 @@ class SpatialDeconvBenchmark(DiffBioBenchmark):
             data: dict[str, jax.Array],
         ) -> jax.Array:
             def _loss(m: SpatialDeconvolution) -> jax.Array:
-                res, _, _ = m.apply(data, {}, None)
+                res = m.apply(Element(data)).data
                 return jnp.mean((res["reconstructed_expression"] - data["spot_expression"]) ** 2)
 
             loss, grads = nnx.value_and_grad(_loss)(model)
@@ -376,7 +377,7 @@ class SpatialDeconvBenchmark(DiffBioBenchmark):
             if (step + 1) % 50 == 0:
                 logger.info("  step %d/%d  loss=%.4f", step + 1, n_steps, float(loss_val))
 
-        result, _, _ = operator.apply(input_data, {}, None)
+        result = operator.apply(Element(input_data)).data
         predicted_proportions = result["cell_proportions"]
 
         # 6. Compute metrics
@@ -387,7 +388,7 @@ class SpatialDeconvBenchmark(DiffBioBenchmark):
 
         # Loss function for gradient check
         def loss_fn(model: SpatialDeconvolution, d: dict[str, Any]) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["cell_proportions"])
 
         return {
@@ -396,7 +397,7 @@ class SpatialDeconvBenchmark(DiffBioBenchmark):
             "input_data": input_data,
             "loss_fn": loss_fn,
             "n_items": n_spots,
-            "iterate_fn": lambda: operator.apply(input_data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(input_data)),
             "baselines": DECONVOLUTION_BASELINES,
             "dataset_info": {
                 "name": "seqfish_cortex",

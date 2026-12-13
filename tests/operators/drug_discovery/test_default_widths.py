@@ -35,6 +35,7 @@ from diffbio.operators.drug_discovery.message_passing import (
     StackedMessagePassing,
 )
 from diffbio.operators.drug_discovery.property_predictor import MolecularPropertyPredictor
+from datarax.core.element_batch import Element
 
 OPERATORS: list[tuple[Callable[..., Any], Callable[[], Any]]] = [
     (CircularFingerprintOperator, CircularFingerprintConfig),
@@ -94,7 +95,7 @@ def test_an_operator_with_default_widths_accepts_a_real_molecule(
     graph = smiles_to_graph("CC(=O)Oc1ccccc1C(=O)O")
     data = {key: graph[key] for key in ("node_features", "adjacency", "edge_features")}
 
-    result, _, _ = module.apply(data, {}, None)
+    result = module.apply(Element(data)).data
 
     outputs = [value for key, value in result.items() if key not in data]
     assert outputs

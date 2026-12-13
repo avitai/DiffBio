@@ -17,6 +17,7 @@ from diffbio.operators.epigenomics.contextual import (
 from diffbio.sources.contextual_epigenomics import (
     build_synthetic_contextual_epigenomics_dataset,
 )
+from datarax.core.element_batch import Element
 
 
 def _make_batch(
@@ -81,8 +82,8 @@ class TestContextualEpigenomicsOperator:
         variant_b = dict(data)
         variant_b["tf_context"] = jnp.roll(data["tf_context"], shift=1, axis=1)
 
-        logits_a = operator.apply(variant_a, {}, None)[0]["logits"]
-        logits_b = operator.apply(variant_b, {}, None)[0]["logits"]
+        logits_a = operator.apply(Element(variant_a)).data["logits"]
+        logits_b = operator.apply(Element(variant_b)).data["logits"]
 
         assert logits_a.shape == (4, 20)
         assert jnp.allclose(logits_a, logits_b)
@@ -106,8 +107,8 @@ class TestContextualEpigenomicsOperator:
         variant_b = dict(data)
         variant_b["tf_context"] = jnp.roll(data["tf_context"], shift=1, axis=1)
 
-        logits_a = operator.apply(variant_a, {}, None)[0]["logits"]
-        logits_b = operator.apply(variant_b, {}, None)[0]["logits"]
+        logits_a = operator.apply(Element(variant_a)).data["logits"]
+        logits_b = operator.apply(Element(variant_b)).data["logits"]
 
         assert logits_a.shape == (4, 20)
         assert not jnp.allclose(logits_a, logits_b)
@@ -137,8 +138,8 @@ class TestContextualEpigenomicsOperator:
         variant_b["chromatin_contacts"] = data["chromatin_contacts"].at[:, -4:, :].set(1.0)
         variant_b["chromatin_contacts"] = variant_b["chromatin_contacts"].at[:, :, -4:].set(1.0)
 
-        result_a = operator.apply(variant_a, {}, None)[0]
-        result_b = operator.apply(variant_b, {}, None)[0]
+        result_a = operator.apply(Element(variant_a)).data
+        result_b = operator.apply(Element(variant_b)).data
 
         assert result_a["chromatin_guidance_loss"] >= 0.0
         assert jnp.allclose(
@@ -240,7 +241,7 @@ class TestContextualEpigenomicsOperator:
             rngs=rngs,
         )
 
-        result = operator.apply(data, {}, None)[0]
+        result = operator.apply(Element(data)).data
         losses = compute_contextual_epigenomics_loss(operator, data)
 
         assert result["logits"].shape == (4, 20, 3)

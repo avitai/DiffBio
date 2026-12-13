@@ -14,6 +14,7 @@ from diffbio.operators.singlecell.cell_annotation import (
     CellAnnotatorConfig,
     DifferentiableCellAnnotator,
 )
+from datarax.core.element_batch import Element
 
 
 # ---------------------------------------------------------------------------
@@ -195,7 +196,7 @@ class TestCelltypistMode:
     def test_output_keys(self, rngs, celltypist_config, counts_data) -> None:
         """Output must contain cell_type_probabilities, cell_type_labels, latent."""
         op = DifferentiableCellAnnotator(celltypist_config, rngs=rngs)
-        result, _, _ = op.apply(counts_data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(counts_data), key=jax.random.key(0)).data
         assert "cell_type_probabilities" in result
         assert "cell_type_labels" in result
         assert "latent" in result
@@ -203,7 +204,7 @@ class TestCelltypistMode:
     def test_output_shapes(self, rngs, celltypist_config, counts_data) -> None:
         """Shapes: probabilities (n, n_types), labels (n,), latent (n, latent_dim)."""
         op = DifferentiableCellAnnotator(celltypist_config, rngs=rngs)
-        result, _, _ = op.apply(counts_data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(counts_data), key=jax.random.key(0)).data
         assert result["cell_type_probabilities"].shape == (N_CELLS, N_TYPES)
         assert result["cell_type_labels"].shape == (N_CELLS,)
         assert result["latent"].shape == (N_CELLS, LATENT_DIM)
@@ -211,14 +212,14 @@ class TestCelltypistMode:
     def test_probabilities_sum_to_one(self, rngs, celltypist_config, counts_data) -> None:
         """Each row of cell_type_probabilities must sum to 1."""
         op = DifferentiableCellAnnotator(celltypist_config, rngs=rngs)
-        result, _, _ = op.apply(counts_data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(counts_data), key=jax.random.key(0)).data
         row_sums = jnp.sum(result["cell_type_probabilities"], axis=-1)
         assert jnp.allclose(row_sums, 1.0, atol=1e-5)
 
     def test_labels_in_range(self, rngs, celltypist_config, counts_data) -> None:
         """All labels must be in [0, n_types)."""
         op = DifferentiableCellAnnotator(celltypist_config, rngs=rngs)
-        result, _, _ = op.apply(counts_data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(counts_data), key=jax.random.key(0)).data
         labels = result["cell_type_labels"]
         assert jnp.all(labels >= 0)
         assert jnp.all(labels < N_TYPES)
@@ -236,7 +237,7 @@ class TestCellassignMode:
         """Output must contain required keys."""
         op = DifferentiableCellAnnotator(cellassign_config, rngs=rngs)
         data = {**counts_data, "marker_matrix": marker_matrix}
-        result, _, _ = op.apply(data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(data), key=jax.random.key(0)).data
         assert "cell_type_probabilities" in result
         assert "cell_type_labels" in result
         assert "latent" in result
@@ -245,7 +246,7 @@ class TestCellassignMode:
         """Output shapes must match spec."""
         op = DifferentiableCellAnnotator(cellassign_config, rngs=rngs)
         data = {**counts_data, "marker_matrix": marker_matrix}
-        result, _, _ = op.apply(data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(data), key=jax.random.key(0)).data
         assert result["cell_type_probabilities"].shape == (N_CELLS, N_TYPES)
         assert result["cell_type_labels"].shape == (N_CELLS,)
         assert result["latent"].shape == (N_CELLS, LATENT_DIM)
@@ -265,7 +266,7 @@ class TestCellassignMode:
 
         counts = jnp.concatenate([counts_type0, counts_type1], axis=0)
         data = {"counts": counts, "marker_matrix": marker_matrix}
-        result, _, _ = op.apply(data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(data), key=jax.random.key(0)).data
 
         probs = result["cell_type_probabilities"]
         # Type-0 cells should have higher probability for type 0 than type 1
@@ -285,7 +286,7 @@ class TestScanviMode:
     def test_output_keys(self, rngs, scanvi_config, counts_data) -> None:
         """Output must contain required keys."""
         op = DifferentiableCellAnnotator(scanvi_config, rngs=rngs)
-        result, _, _ = op.apply(counts_data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(counts_data), key=jax.random.key(0)).data
         assert "cell_type_probabilities" in result
         assert "cell_type_labels" in result
         assert "latent" in result
@@ -293,7 +294,7 @@ class TestScanviMode:
     def test_output_shapes(self, rngs, scanvi_config, counts_data) -> None:
         """Output shapes must match spec."""
         op = DifferentiableCellAnnotator(scanvi_config, rngs=rngs)
-        result, _, _ = op.apply(counts_data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(counts_data), key=jax.random.key(0)).data
         assert result["cell_type_probabilities"].shape == (N_CELLS, N_TYPES)
         assert result["cell_type_labels"].shape == (N_CELLS,)
         assert result["latent"].shape == (N_CELLS, LATENT_DIM)
@@ -314,7 +315,7 @@ class TestScanviMode:
             "known_labels": known_labels,
             "label_indices": label_indices,
         }
-        result, _, _ = op.apply(data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(data), key=jax.random.key(0)).data
 
         probs = result["cell_type_probabilities"]
         # Labeled cells should have elevated probability for type 2
@@ -410,7 +411,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableCellAnnotator) -> jax.Array:
-            result, _, _ = model.apply(counts_data, {}, None, key=jax.random.key(0))
+            result = model.apply(Element(counts_data), key=jax.random.key(0)).data
             return jnp.sum(result["cell_type_probabilities"])
 
         loss, grads = loss_fn(op)
@@ -427,7 +428,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableCellAnnotator) -> jax.Array:
-            result, _, _ = model.apply(data, {}, None, key=jax.random.key(0))
+            result = model.apply(Element(data), key=jax.random.key(0)).data
             return jnp.sum(result["cell_type_probabilities"])
 
         loss, grads = loss_fn(op)
@@ -442,7 +443,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableCellAnnotator) -> jax.Array:
-            result, _, _ = model.apply(counts_data, {}, None, key=jax.random.key(0))
+            result = model.apply(Element(counts_data), key=jax.random.key(0)).data
             return jnp.sum(result["cell_type_probabilities"])
 
         loss, grads = loss_fn(op)
@@ -509,7 +510,7 @@ class TestJITCompatibility:
         def run(
             model: DifferentiableCellAnnotator, data: dict[str, jax.Array], key: jax.Array
         ) -> dict[str, jax.Array]:
-            result, _, _ = model.apply(data, {}, None, key=key)
+            result = model.apply(Element(data), key=key).data
             return result
 
         result = run(op, counts_data, jax.random.key(0))
@@ -524,7 +525,7 @@ class TestJITCompatibility:
         def run(
             model: DifferentiableCellAnnotator, data: dict[str, jax.Array], key: jax.Array
         ) -> dict[str, jax.Array]:
-            result, _, _ = model.apply(data, {}, None, key=key)
+            result = model.apply(Element(data), key=key).data
             return result
 
         result = run(op, data, jax.random.key(0))
@@ -538,7 +539,7 @@ class TestJITCompatibility:
         def run(
             model: DifferentiableCellAnnotator, data: dict[str, jax.Array], key: jax.Array
         ) -> dict[str, jax.Array]:
-            result, _, _ = model.apply(data, {}, None, key=key)
+            result = model.apply(Element(data), key=key).data
             return result
 
         result = run(op, counts_data, jax.random.key(0))
@@ -582,7 +583,7 @@ class TestEdgeCases:
         key = jax.random.key(99)
         counts = jax.random.poisson(key, lam=5.0, shape=(4, N_GENES)).astype(jnp.float32)
         data = {"counts": counts}
-        result, _, _ = op.apply(data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(data), key=jax.random.key(0)).data
         assert result["cell_type_probabilities"].shape == (4, 1)
         assert jnp.allclose(result["cell_type_probabilities"], 1.0, atol=1e-5)
 
@@ -592,7 +593,7 @@ class TestEdgeCases:
         key = jax.random.key(10)
         counts = jax.random.poisson(key, lam=3.0, shape=(2, N_GENES)).astype(jnp.float32)
         data = {"counts": counts}
-        result, _, _ = op.apply(data, {}, None, key=jax.random.key(0))
+        result = op.apply(Element(data), key=jax.random.key(0)).data
         assert result["cell_type_probabilities"].shape == (2, N_TYPES)
         row_sums = jnp.sum(result["cell_type_probabilities"], axis=-1)
         assert jnp.allclose(row_sums, 1.0, atol=1e-5)
@@ -673,9 +674,9 @@ class TestAnnotationRandomnessBelongsToTheRecord:
         counts = jnp.abs(jax.random.normal(jax.random.key(0), (12, N_GENES))) + 0.1
         count_before = int(op.rngs.sample.count[...])
 
-        first, _, _ = op.apply({"counts": counts}, {}, None, key=jax.random.key(7))
-        again, _, _ = op.apply({"counts": counts}, {}, None, key=jax.random.key(7))
-        other, _, _ = op.apply({"counts": counts}, {}, None, key=jax.random.key(8))
+        first = op.apply(Element({"counts": counts}), key=jax.random.key(7)).data
+        again = op.apply(Element({"counts": counts}), key=jax.random.key(7)).data
+        other = op.apply(Element({"counts": counts}), key=jax.random.key(8)).data
 
         assert jnp.array_equal(first["latent"], again["latent"])
         assert not jnp.array_equal(first["latent"], other["latent"])
@@ -686,4 +687,4 @@ class TestAnnotationRandomnessBelongsToTheRecord:
         counts = jnp.abs(jax.random.normal(jax.random.key(0), (12, N_GENES))) + 0.1
 
         with pytest.raises(ValueError, match="per-record key"):
-            op.apply({"counts": counts}, {}, None)
+            op.apply(Element({"counts": counts}))

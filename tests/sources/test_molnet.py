@@ -138,7 +138,7 @@ class TestMolNetSourceDataLoading:
 
     def test_getitem_returns_element(self, bbbp_source):
         """Test that indexing returns valid Element."""
-        from datarax.typing import Element
+        from datarax.core.element_batch import Element
 
         elem = bbbp_source[0]
         assert elem is not None

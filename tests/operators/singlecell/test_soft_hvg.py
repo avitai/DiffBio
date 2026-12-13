@@ -20,6 +20,7 @@ from diffbio.operators.singlecell.soft_hvg import (
     highly_variable_genes,
     soft_hvg_mask,
 )
+from datarax.core.element_batch import Element
 
 
 def _expression(n_cells: int, n_genes: int, seed: int) -> jnp.ndarray:
@@ -69,7 +70,7 @@ def test_hard_mask_selects_baseline_top_k() -> None:
 def test_operator_frozen_defaults_select_baseline_top_k() -> None:
     features = _expression(300, 40, seed=2)
     operator = _operator(40, 15)
-    output, _, _ = operator.apply({"features": features}, {}, None)
+    output = operator.apply(Element({"features": features})).data
     selected = {int(i) for i in np.flatnonzero(np.asarray(output["hvg_weights"]) > 0.5)}
     assert selected == _baseline_hvg(features, 15)
 
@@ -135,7 +136,7 @@ def test_operator_parameter_gradients_flow_and_are_finite() -> None:
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        output, _, _ = model.apply({"features": features}, {}, None)
+        output = model.apply(Element({"features": features})).data
         return jnp.sum(output["hvg_weights"] * jnp.arange(20, dtype=jnp.float32))
 
     grads = jax.grad(loss)(params)
@@ -241,7 +242,7 @@ def test_operator_apply_is_vmap_batchable() -> None:
     operator = _operator(15, 5)
 
     def one(matrix: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = operator.apply({"features": matrix}, {}, None)
+        output = operator.apply(Element({"features": matrix})).data
         return output["hvg_weights"]
 
     out = jax.vmap(one)(batch)
@@ -266,7 +267,7 @@ def test_operator_is_nnx_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: SoftHVG, matrix: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = module.apply({"features": matrix}, {}, None)
+        output = module.apply(Element({"features": matrix})).data
         return output["hvg_weights"]
 
     result = run(operator, features)
@@ -277,8 +278,8 @@ def test_operator_is_nnx_jit_compatible() -> None:
 def test_output_is_deterministic() -> None:
     features = _expression(100, 20, seed=20)
     operator = _operator(20, 6)
-    first, _, _ = operator.apply({"features": features}, {}, None)
-    second, _, _ = operator.apply({"features": features}, {}, None)
+    first = operator.apply(Element({"features": features})).data
+    second = operator.apply(Element({"features": features})).data
     np.testing.assert_array_equal(
         np.asarray(first["hvg_weights"]), np.asarray(second["hvg_weights"])
     )
@@ -305,7 +306,7 @@ def test_property_soft_mask_finite_and_bounded(n_cells: int, n_genes: int, seed:
 def test_operator_apply_gates_features_and_adds_keys() -> None:
     features = _expression(100, 20, seed=21)
     operator = _operator(20, 6)
-    output, _, _ = operator.apply({"features": features}, {}, None)
+    output = operator.apply(Element({"features": features})).data
     assert output["hvg_weights"].shape == (20,)
     assert output["hvg_dispersion"].shape == (20,)
     assert output["features"].shape == (100, 20)

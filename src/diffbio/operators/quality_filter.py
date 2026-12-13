@@ -12,11 +12,11 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 import jax
 from flax import nnx
-from jaxtyping import PyTree
 
 from diffbio.constants import PHRED_QUALITY_THRESHOLD
 from diffbio.core import soft_ops
 from diffbio.utils.nn_utils import init_learnable_param
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -83,12 +83,10 @@ class DifferentiableQualityFilter(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply soft quality filtering to sequence data.
 
         This method applies a differentiable quality filter that weights
@@ -97,20 +95,19 @@ class DifferentiableQualityFilter(OperatorModule):
         are down-weighted.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "sequence": One-hot encoded sequence (length, alphabet_size)
                 - "quality_scores": Phred quality scores (length,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains weighted sequence and original quality
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         sequence = data["sequence"]
         quality_scores = data["quality_scores"]
 
@@ -126,4 +123,4 @@ class DifferentiableQualityFilter(OperatorModule):
             "quality_scores": quality_scores,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

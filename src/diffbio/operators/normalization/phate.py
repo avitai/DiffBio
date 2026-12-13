@@ -30,6 +30,7 @@ from flax import nnx
 from diffbio.constants import DISTANCE_MASK_SENTINEL, EPSILON
 from diffbio.core import soft_ops
 from diffbio.core.graph_utils import compute_pairwise_distances, symmetrize_graph
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -332,19 +333,15 @@ class DifferentiablePHATE(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply PHATE dimensionality reduction.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"features"``: High-dimensional features ``(n_samples, n_features)``
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -359,6 +356,7 @@ class DifferentiablePHATE(OperatorModule):
                 - ``"diffusion_operator"``: Row-stochastic diffusion matrix
                   ``M^t`` ``(n_samples, n_samples)``
         """
+        data = element.data
         del key, stats  # Unused
 
         features = data["features"]
@@ -397,4 +395,4 @@ class DifferentiablePHATE(OperatorModule):
             "diffusion_operator": diffusion_op,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

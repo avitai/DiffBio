@@ -13,6 +13,7 @@ from diffbio.operators.metabolomics.soft_centroiding import (
     SoftCentroiderConfig,
     mz_grid,
 )
+from datarax.core.element_batch import Element
 
 _MIN_MZ, _MAX_MZ, _N_POINTS = 100.0, 200.0, 1000
 
@@ -39,7 +40,7 @@ def _operator(config: SoftCentroiderConfig | None = None) -> SoftCentroider:
 
 
 def _apply(operator: SoftCentroider, intensity: jnp.ndarray) -> dict:
-    return operator.apply({"intensity": intensity}, {}, None)[0]
+    return operator.apply(Element({"intensity": intensity})).data
 
 
 # --- Peak localization -----------------------------------------------------------
@@ -99,7 +100,7 @@ def test_gradient_flows_to_learnable_params() -> None:
     signal = _gaussian_peak(150.0)
 
     def loss_fn(op: SoftCentroider) -> jax.Array:
-        return op.apply({"intensity": signal}, {}, None)[0]["centroided"].sum()
+        return op.apply(Element({"intensity": signal})).data["centroided"].sum()
 
     grads = nnx.grad(loss_fn)(_operator())
     for leaf in jax.tree.leaves(grads):

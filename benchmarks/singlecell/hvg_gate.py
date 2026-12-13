@@ -48,6 +48,7 @@ from diffbio.core import soft_ops
 from diffbio.operators.singlecell.soft_hvg import gene_dispersion
 from diffbio.pipelines.minibatch_training import MiniBatchConfig, train_minibatch
 from diffbio.reductions import fit_pca_reduction
+from datarax.core.element_batch import Element
 
 
 _DATA_PATH = os.environ.get("DIFFBIO_TS_CACHE", "/mnt/ssd2/Data/tabula_sapiens/ts_cached.npz")
@@ -106,7 +107,7 @@ def _gate_probe_forward(
     """Gate genes by the learnable mask, project, and return probe logits."""
     mask = _gate_mask(model.gene_weights[...], base_dispersion, k)
     embedding = _project(scaled, mask, pca_mean, loadings)
-    return model.probe.apply({"embeddings": embedding}, {}, None)[0]["logits"]
+    return model.probe.apply(Element({"embeddings": embedding})).data["logits"]
 
 
 def macro_f1(predictions: np.ndarray, targets: np.ndarray) -> float:

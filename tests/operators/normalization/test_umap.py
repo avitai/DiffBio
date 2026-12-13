@@ -9,6 +9,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 from artifex.generative_models.core.base import MLP
+from datarax.core.element_batch import Element
 
 
 class TestUMAPConfig:
@@ -126,7 +127,7 @@ class TestDifferentiableUMAP:
         high_dim_data = jax.random.normal(jax.random.key(0), (n_samples, n_features))
 
         data = {"features": high_dim_data}
-        result, state, metadata = umap.apply(data, {}, None)
+        result = umap.apply(Element(data)).data
 
         assert "embedding" in result
         assert result["embedding"].shape == (n_samples, config.n_components)
@@ -151,7 +152,7 @@ class TestDifferentiableUMAP:
             high_dim_data = jax.random.normal(jax.random.key(0), (n_samples, n_features))
 
             data = {"features": high_dim_data}
-            result, _, _ = umap.apply(data, {}, None)
+            result = umap.apply(Element(data)).data
 
             assert result["embedding"].shape == (n_samples, n_components)
 
@@ -162,7 +163,7 @@ class TestDifferentiableUMAP:
         high_dim_data = jax.random.normal(jax.random.key(0), (n_samples, n_features))
 
         data = {"features": high_dim_data}
-        result, _, _ = umap.apply(data, {}, None)
+        result = umap.apply(Element(data)).data
 
         assert jnp.all(jnp.isfinite(result["embedding"]))
 
@@ -172,7 +173,7 @@ class TestDifferentiableUMAP:
         extra_data = jnp.array([1.0, 2.0, 3.0])
 
         data = {"features": high_dim_data, "extra": extra_data}
-        result, _, _ = umap.apply(data, {}, None)
+        result = umap.apply(Element(data)).data
 
         assert "extra" in result
         assert jnp.allclose(result["extra"], extra_data)
@@ -183,8 +184,8 @@ class TestDifferentiableUMAP:
         data1 = jax.random.normal(jax.random.key(0), (30, 50))
         data2 = jax.random.normal(jax.random.key(1), (30, 50))
 
-        result1, _, _ = umap.apply({"features": data1}, {}, None)
-        result2, _, _ = umap.apply({"features": data2}, {}, None)
+        result1 = umap.apply(Element({"features": data1})).data
+        result2 = umap.apply(Element({"features": data2})).data
 
         # Embeddings should be different for different inputs
         assert not jnp.allclose(result1["embedding"], result2["embedding"])
@@ -214,7 +215,7 @@ class TestUMAPDifferentiability:
 
         def loss_fn(op, features):
             data = {"features": features}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["embedding"].sum()
 
         features = jax.random.normal(jax.random.key(0), (30, 50))
@@ -230,7 +231,7 @@ class TestUMAPDifferentiability:
 
         def loss_fn(features):
             data = {"features": features}
-            result, _, _ = umap.apply(data, {}, None)
+            result = umap.apply(Element(data)).data
             return result["embedding"].sum()
 
         features = jax.random.normal(jax.random.key(0), (30, 50))
@@ -247,7 +248,7 @@ class TestUMAPDifferentiability:
 
         def loss_fn(op, features):
             data = {"features": features}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["embedding"].mean()
 
         features = jax.random.normal(jax.random.key(0), (30, 50))
@@ -283,7 +284,7 @@ class TestUMAPJITCompatibility:
         @jax.jit
         def jit_apply(features):
             data = {"features": features}
-            result, _, _ = umap.apply(data, {}, None)
+            result = umap.apply(Element(data)).data
             return result["embedding"]
 
         features = jax.random.normal(jax.random.key(0), (30, 50))
@@ -302,7 +303,7 @@ class TestUMAPJITCompatibility:
         def loss_and_grad(features):
             def loss_fn(f):
                 data = {"features": f}
-                result, _, _ = umap.apply(data, {}, None)
+                result = umap.apply(Element(data)).data
                 return result["embedding"].sum()
 
             return jax.value_and_grad(loss_fn)(features)
@@ -344,7 +345,7 @@ class TestUMAPLocalStructure:
         features = jnp.concatenate([cluster1, cluster2], axis=0)
 
         data = {"features": features}
-        result, _, _ = umap.apply(data, {}, None)
+        result = umap.apply(Element(data)).data
         embedding = result["embedding"]
 
         # Compute within-cluster and between-cluster distances

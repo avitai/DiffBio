@@ -18,12 +18,9 @@ from flax import nnx
 @pytest.fixture
 def sample_elements():
     """Create sample elements for testing."""
-    from datarax.typing import Element
+    from datarax.core.element_batch import Element
 
-    return [
-        Element(data={"value": jnp.array(i), "name": f"item_{i}"}, state={}, metadata={"idx": i})  # pyright: ignore[reportArgumentType]
-        for i in range(10)
-    ]
+    return [Element(data={"value": jnp.array(i), "name": f"item_{i}"}, state={}) for i in range(10)]
 
 
 @pytest.fixture

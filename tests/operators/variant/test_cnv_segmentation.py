@@ -17,6 +17,7 @@ from diffbio.operators.variant.cnv_segmentation import (
     EnhancedCNVSegmentation,
     EnhancedCNVSegmentationConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestCNVSegmentationConfig:
@@ -98,7 +99,7 @@ class TestDifferentiableCNVSegmentation:
         """Test that output contains segment mean values."""
         op = DifferentiableCNVSegmentation(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_coverage, {}, None, None)
+        transformed = op.apply(Element(sample_coverage), None).data
 
         assert "segment_means" in transformed
 
@@ -106,7 +107,7 @@ class TestDifferentiableCNVSegmentation:
         """Test that output contains soft segment boundaries."""
         op = DifferentiableCNVSegmentation(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_coverage, {}, None, None)
+        transformed = op.apply(Element(sample_coverage), None).data
 
         assert "boundary_probs" in transformed
         # Boundary probs should be per position
@@ -116,7 +117,7 @@ class TestDifferentiableCNVSegmentation:
         """Test that boundary probabilities are in [0, 1]."""
         op = DifferentiableCNVSegmentation(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_coverage, {}, None, None)
+        transformed = op.apply(Element(sample_coverage), None).data
 
         probs = transformed["boundary_probs"]
         assert jnp.all(probs >= 0)
@@ -126,7 +127,7 @@ class TestDifferentiableCNVSegmentation:
         """Test that output contains soft segment assignments."""
         op = DifferentiableCNVSegmentation(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_coverage, {}, None, None)
+        transformed = op.apply(Element(sample_coverage), None).data
 
         assert "segment_assignments" in transformed
         # Shape: (n_positions, max_segments)
@@ -136,7 +137,7 @@ class TestDifferentiableCNVSegmentation:
         """Test that segment assignments sum to 1 per position."""
         op = DifferentiableCNVSegmentation(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_coverage, {}, None, None)
+        transformed = op.apply(Element(sample_coverage), None).data
 
         assignments_sum = jnp.sum(transformed["segment_assignments"], axis=-1)
         assert jnp.allclose(assignments_sum, 1.0, atol=1e-5)
@@ -145,7 +146,7 @@ class TestDifferentiableCNVSegmentation:
         """Test that smoothed/segmented signal is returned."""
         op = DifferentiableCNVSegmentation(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_coverage, {}, None, None)
+        transformed = op.apply(Element(sample_coverage), None).data
 
         assert "smoothed_coverage" in transformed
         assert transformed["smoothed_coverage"].shape == (1000,)
@@ -171,7 +172,7 @@ class TestGradientFlow:
 
         def loss_fn(cov):
             data = {"coverage": cov}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["smoothed_coverage"].sum()
 
         grad = jax.grad(loss_fn)(coverage)
@@ -190,7 +191,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["smoothed_coverage"].sum()
 
         loss, grads = loss_fn(op)
@@ -222,9 +223,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
 
 
@@ -244,7 +246,7 @@ class TestEdgeCases:
         coverage = jax.random.uniform(key, (50,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
 
     def test_long_signal(self, rngs):
@@ -260,7 +262,7 @@ class TestEdgeCases:
         coverage = jax.random.uniform(key, (5000,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
 
     def test_uniform_signal(self, rngs):
@@ -276,7 +278,7 @@ class TestEdgeCases:
         coverage = jnp.ones(500)
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
 
     def test_high_temperature(self, rngs):
@@ -293,7 +295,7 @@ class TestEdgeCases:
         coverage = jax.random.uniform(key, (500,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
 
 
@@ -393,7 +395,7 @@ class TestMultiSignalFusion:
     ) -> None:
         """Test that BAF signal is integrated when use_baf is True."""
         op = EnhancedCNVSegmentation(enhanced_config, rngs=rngs)
-        transformed, _, _ = op.apply(multi_signal_data, {}, None, None)
+        transformed = op.apply(Element(multi_signal_data), None).data
 
         assert "fused_signal" in transformed
         assert transformed["fused_signal"].shape == (200,)
@@ -410,7 +412,7 @@ class TestMultiSignalFusion:
 
         @nnx.value_and_grad
         def loss_fn(model: EnhancedCNVSegmentation) -> jax.Array:
-            transformed, _, _ = model.apply(multi_signal_data, {}, None, None)
+            transformed = model.apply(Element(multi_signal_data), None).data
             return transformed["smoothed_coverage"].sum()
 
         _, grads = loss_fn(op)
@@ -432,7 +434,7 @@ class TestMultiSignalFusion:
         coverage = jax.random.uniform(key, (200,)) + 0.5
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert "smoothed_coverage" in transformed
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
 
@@ -458,8 +460,8 @@ class TestMultiSignalFusion:
             "baf_signal": jnp.zeros_like(multi_signal_data["baf_signal"]),
         }
 
-        transformed, _, _ = op.apply(multi_signal_data, {}, None, None)
-        transformed_zero, _, _ = op.apply(zero_baf_data, {}, None, None)
+        transformed = op.apply(Element(multi_signal_data), None).data
+        transformed_zero = op.apply(Element(zero_baf_data), None).data
 
         assert jnp.allclose(transformed["fused_signal"], transformed_zero["fused_signal"])
 
@@ -489,8 +491,8 @@ class TestMultiSignalFusion:
         op_low = EnhancedCNVSegmentation(low_weight, rngs=nnx.Rngs(123))
         op_high = EnhancedCNVSegmentation(high_weight, rngs=nnx.Rngs(123))
 
-        out_low, _, _ = op_low.apply(multi_signal_data, {}, None, None)
-        out_high, _, _ = op_high.apply(multi_signal_data, {}, None, None)
+        out_low = op_low.apply(Element(multi_signal_data), None).data
+        out_high = op_high.apply(Element(multi_signal_data), None).data
 
         assert not jnp.allclose(out_low["fused_signal"], out_high["fused_signal"])
 
@@ -519,8 +521,8 @@ class TestMultiSignalFusion:
         op_no_baf = EnhancedCNVSegmentation(config_no_baf, rngs=nnx.Rngs(42))
         op_baf = EnhancedCNVSegmentation(config_baf, rngs=nnx.Rngs(42))
 
-        out_no_baf, _, _ = op_no_baf.apply(multi_signal_data, {}, None, None)
-        out_baf, _, _ = op_baf.apply(multi_signal_data, {}, None, None)
+        out_no_baf = op_no_baf.apply(Element(multi_signal_data), None).data
+        out_baf = op_baf.apply(Element(multi_signal_data), None).data
 
         # With BAF, the fused signal should differ from coverage-only
         assert not jnp.allclose(out_no_baf["smoothed_coverage"], out_baf["smoothed_coverage"])
@@ -556,7 +558,7 @@ class TestPyramidalSmoothing:
         coverage = base + noise
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
 
         raw_var = jnp.var(coverage)
         smoothed_var = jnp.var(transformed["pyramidal_smoothed"])
@@ -575,7 +577,7 @@ class TestPyramidalSmoothing:
         coverage = jax.random.uniform(key, (250,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["pyramidal_smoothed"].shape == (250,)
 
     def test_smoothing_is_finite(
@@ -590,7 +592,7 @@ class TestPyramidalSmoothing:
         coverage = jax.random.uniform(key, (200,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["pyramidal_smoothed"]).all()
 
 
@@ -635,8 +637,8 @@ class TestDynamicThreshold:
         high_var = jnp.ones(200) + jax.random.normal(key, (200,)) * 2.0
         data_high = {"coverage": high_var}
 
-        out_low, _, _ = op.apply(data_low, {}, None, None)
-        out_high, _, _ = op.apply(data_high, {}, None, None)
+        out_low = op.apply(Element(data_low), None).data
+        out_high = op.apply(Element(data_high), None).data
 
         assert out_high["dynamic_threshold"] > out_low["dynamic_threshold"]
 
@@ -652,7 +654,7 @@ class TestDynamicThreshold:
         coverage = jax.random.uniform(key, (200,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert "dynamic_threshold" in transformed
         assert transformed["dynamic_threshold"].shape == ()
 
@@ -668,7 +670,7 @@ class TestDynamicThreshold:
         coverage = jax.random.uniform(key, (200,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert "thresholded_signal" in transformed
         assert transformed["thresholded_signal"].shape == (200,)
 
@@ -700,7 +702,7 @@ class TestHMMStateMapping:
         coverage = jax.random.uniform(key, (200,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert "copy_number_posteriors" in transformed
         assert transformed["copy_number_posteriors"].shape == (200, 5)
 
@@ -716,7 +718,7 @@ class TestHMMStateMapping:
         coverage = jax.random.uniform(key, (200,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         row_sums = jnp.sum(transformed["copy_number_posteriors"], axis=-1)
         assert jnp.allclose(row_sums, 1.0, atol=1e-5)
 
@@ -732,7 +734,7 @@ class TestHMMStateMapping:
         coverage = jax.random.uniform(key, (200,))
         data = {"coverage": coverage}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert "expected_copy_number" in transformed
         assert transformed["expected_copy_number"].shape == (200,)
 
@@ -772,7 +774,7 @@ class TestEnhancedGradientFlow:
                 "baf_signal": baf_signal,
                 "snp_density": snp_density,
             }
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["expected_copy_number"].sum()
 
         grad = jax.grad(loss_fn)(coverage)
@@ -798,7 +800,7 @@ class TestEnhancedGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: EnhancedCNVSegmentation) -> jax.Array:
-            transformed, _, _ = model.apply(data, {}, None, None)
+            transformed = model.apply(Element(data), None).data
             return transformed["expected_copy_number"].sum()
 
         _, grads = loss_fn(op)
@@ -843,9 +845,10 @@ class TestEnhancedJIT:
             data: dict[str, jax.Array],
             state: dict,
         ) -> tuple:
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, {})
+        transformed = (jit_apply(data, {})).data
+
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
         assert jnp.isfinite(transformed["expected_copy_number"]).all()
         assert jnp.isfinite(transformed["fused_signal"]).all()
@@ -870,8 +873,9 @@ class TestEnhancedJIT:
             data: dict[str, jax.Array],
             state: dict,
         ) -> tuple:
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, {})
+        transformed = (jit_apply(data, {})).data
+
         assert jnp.isfinite(transformed["smoothed_coverage"]).all()
         assert jnp.isfinite(transformed["expected_copy_number"]).all()

@@ -43,6 +43,7 @@ from diffbio.operators.metabolomics.soft_centroiding import (
     SoftCentroiderConfig,
 )
 from diffbio.pipelines.minibatch_training import MiniBatchConfig, train_minibatch
+from datarax.core.element_batch import Element
 
 
 OUT = "benchmarks/results/metabolomics/peak_picking.json"
@@ -73,11 +74,11 @@ def _pipeline_forward(model: _MSPipeline, spectra: jnp.ndarray) -> jnp.ndarray:
     """Centroid, deisotope, and classify a batch of profile spectra."""
 
     def deisotope_one(spectrum: jnp.ndarray) -> jnp.ndarray:
-        centroided = model.centroider.apply({"intensity": spectrum}, {}, None)[0]["centroided"]
-        return model.isotoper.apply({"intensity": centroided}, {}, None)[0]["deisotoped"]
+        centroided = model.centroider.apply(Element({"intensity": spectrum})).data["centroided"]
+        return model.isotoper.apply(Element({"intensity": centroided})).data["deisotoped"]
 
     features = jax.vmap(deisotope_one)(spectra)
-    return model.probe.apply({"embeddings": features}, {}, None)[0]["logits"]
+    return model.probe.apply(Element({"embeddings": features})).data["logits"]
 
 
 def _build_pipeline(n_compounds: int, *, trainable: bool, seed: int) -> _MSPipeline:

@@ -40,6 +40,7 @@ from diffbio.operators.molecular_dynamics.integrator import (
     MDIntegratorConfig,
     MDIntegratorOperator,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -241,7 +242,7 @@ class LJBenchmark(DiffBioBenchmark):
         ff_operator = ForceFieldOperator(ff_config, rngs=rngs)
 
         ff_input = {"positions": positions}
-        ff_result, _, _ = ff_operator.apply(ff_input, {}, None)
+        ff_result = ff_operator.apply(Element(ff_input)).data
 
         diffbio_energy = float(ff_result["energy"])
         logger.info("  Energy: %.4f", diffbio_energy)
@@ -266,7 +267,7 @@ class LJBenchmark(DiffBioBenchmark):
             "positions": positions,
             "velocities": velocities,
         }
-        int_result, _, _ = integrator.apply(int_input, {}, None)
+        int_result = integrator.apply(Element(int_input)).data
 
         # 4. Energy conservation (drift)
         trajectory = int_result["trajectory"]
@@ -314,7 +315,7 @@ class LJBenchmark(DiffBioBenchmark):
             model: ForceFieldOperator,
             d: dict[str, Any],
         ) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["energy"])
 
         # Throughput iterate uses the integrator
@@ -334,7 +335,7 @@ class LJBenchmark(DiffBioBenchmark):
             "input_data": ff_input,
             "loss_fn": loss_fn,
             "n_items": n_steps,
-            "iterate_fn": lambda: timing_integrator.apply(int_input, {}, None),
+            "iterate_fn": lambda: timing_integrator.apply(Element(int_input)),
             "baselines": MD_BASELINES,
             "dataset_info": {
                 "n_particles": n_actual,

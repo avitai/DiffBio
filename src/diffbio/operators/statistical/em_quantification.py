@@ -23,9 +23,10 @@ import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -204,30 +205,26 @@ class DifferentiableEMQuantifier(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply EM quantification to read assignment data.
 
         This method runs the EM algorithm to estimate transcript
         abundances from read-transcript compatibility data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "compatibility": Read-transcript compatibility matrix
                   (n_reads, n_transcripts)
                 - "effective_lengths": Effective transcript lengths
                   (n_transcripts,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "compatibility": Original compatibility matrix
@@ -237,6 +234,7 @@ class DifferentiableEMQuantifier(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         compatibility = data["compatibility"]
         effective_lengths = data["effective_lengths"]
 
@@ -254,4 +252,4 @@ class DifferentiableEMQuantifier(TemperatureOperator):
             "tpm": tpm,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

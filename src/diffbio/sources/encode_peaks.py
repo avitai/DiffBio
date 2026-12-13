@@ -28,7 +28,7 @@ from typing import Any
 
 import numpy as np
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
+from datarax.core.data_source import DataSourceModule, RecordIdentity
 from flax import nnx
 
 logger = logging.getLogger(__name__)
@@ -153,6 +153,11 @@ class ENCODEPeakSource(DataSourceModule):
         print(data["starts"][:5])    # First 5 start positions
         ```
     """
+
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
 
     data: dict[str, Any] = nnx.data()
 

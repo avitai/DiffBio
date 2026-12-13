@@ -9,6 +9,7 @@ import pytest
 from flax import nnx
 
 from diffbio.pipelines.adapters import RenameField, RenameFieldConfig
+from datarax.core.element_batch import Element
 
 
 def _adapter(source: str, target: str) -> RenameField:
@@ -18,22 +19,22 @@ def _adapter(source: str, target: str) -> RenameField:
 def test_moves_source_value_to_target() -> None:
     value = jnp.arange(6.0)
     adapter = _adapter("normalized", "features")
-    output, _, _ = adapter.apply({"normalized": value}, {}, None)
+    output = adapter.apply(Element({"normalized": value})).data
     np.testing.assert_array_equal(np.asarray(output["features"]), np.asarray(value))
 
 
 def test_removes_source_key() -> None:
     adapter = _adapter("pca", "embeddings")
-    output, _, _ = adapter.apply({"pca": jnp.ones(3)}, {}, None)
+    output = adapter.apply(Element({"pca": jnp.ones(3)})).data
     assert "pca" not in output
     assert "embeddings" in output
 
 
 def test_passes_through_other_keys() -> None:
     adapter = _adapter("normalized", "features")
-    output, _, _ = adapter.apply(
-        {"normalized": jnp.ones(3), "labels": jnp.arange(3), "counts": jnp.zeros(3)}, {}, None
-    )
+    output = adapter.apply(
+        Element({"normalized": jnp.ones(3), "labels": jnp.arange(3), "counts": jnp.zeros(3)})
+    ).data
     assert "labels" in output
     assert "counts" in output
 
@@ -41,14 +42,14 @@ def test_passes_through_other_keys() -> None:
 def test_missing_source_raises() -> None:
     adapter = _adapter("normalized", "features")
     with pytest.raises(KeyError, match="normalized"):
-        adapter.apply({"counts": jnp.ones(3)}, {}, None)
+        adapter.apply(Element({"counts": jnp.ones(3)}))
 
 
 def test_gradient_flows_through_renamed_value() -> None:
     adapter = _adapter("normalized", "features")
 
     def loss(x: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = adapter.apply({"normalized": x}, {}, None)
+        output = adapter.apply(Element({"normalized": x})).data
         return jnp.sum(output["features"] ** 2)
 
     grad = jax.grad(loss)(jnp.arange(5.0))
@@ -61,7 +62,7 @@ def test_composes_under_nnx_jit() -> None:
 
     @nnx.jit
     def run(module: RenameField, x: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = module.apply({"normalized": x}, {}, None)
+        output = module.apply(Element({"normalized": x})).data
         return output["features"]
 
     result = run(adapter, jnp.ones(4))

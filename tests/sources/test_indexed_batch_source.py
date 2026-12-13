@@ -2,7 +2,7 @@
 
 import jax
 
-from datarax.typing import Element
+from datarax.core.element_batch import Element
 
 from diffbio.sources._indexed_batch_source import IndexedBatchSourceMixin
 
@@ -10,10 +10,7 @@ from diffbio.sources._indexed_batch_source import IndexedBatchSourceMixin
 class _ToyIndexedSource(IndexedBatchSourceMixin):
     def __init__(self, size: int):
         self._current_idx = 0
-        self._items = [
-            Element(data={"idx": i}, state={}, metadata={})  # pyright: ignore[reportArgumentType]
-            for i in range(size)
-        ]
+        self._items = [Element(data={"idx": i}, state={}) for i in range(size)]
 
     def _batch_total_size(self) -> int:
         return len(self._items)

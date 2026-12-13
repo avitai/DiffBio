@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 import jax
 
-from datarax.typing import Element
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 

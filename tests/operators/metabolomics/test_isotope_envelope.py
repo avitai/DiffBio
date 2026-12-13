@@ -13,6 +13,7 @@ from diffbio.operators.metabolomics.isotope_envelope import (
     SoftIsotopeEnvelopeConfig,
 )
 from diffbio.operators.metabolomics.soft_centroiding import mz_grid
+from datarax.core.element_batch import Element
 
 _MIN_MZ, _MAX_MZ, _N_POINTS = 100.0, 200.0, 2000
 _SPACING = 1.00235
@@ -45,7 +46,7 @@ def _operator(config: SoftIsotopeEnvelopeConfig | None = None) -> SoftIsotopeEnv
 
 
 def _apply(operator: SoftIsotopeEnvelope, intensity: jnp.ndarray) -> dict:
-    return operator.apply({"intensity": intensity}, {}, None)[0]
+    return operator.apply(Element({"intensity": intensity})).data
 
 
 def _grid() -> np.ndarray:
@@ -93,7 +94,7 @@ def test_gradient_flows_to_decay() -> None:
     signal = _envelope(150.0, 2)
 
     def loss_fn(op: SoftIsotopeEnvelope) -> jax.Array:
-        return op.apply({"intensity": signal}, {}, None)[0]["deisotoped"].sum()
+        return op.apply(Element({"intensity": signal})).data["deisotoped"].sum()
 
     grad = nnx.grad(loss_fn)(_operator()).raw_decay.value
     assert jnp.all(jnp.isfinite(grad))
@@ -104,7 +105,7 @@ def test_frozen_arm_has_zero_decay_gradient() -> None:
     signal = _envelope(150.0, 2)
 
     def loss_fn(op: SoftIsotopeEnvelope) -> jax.Array:
-        return op.apply({"intensity": signal}, {}, None)[0]["deisotoped"].sum()
+        return op.apply(Element({"intensity": signal})).data["deisotoped"].sum()
 
     grad = nnx.grad(loss_fn)(_operator(_config(trainable=False))).raw_decay.value
     np.testing.assert_allclose(np.asarray(grad), 0.0, atol=1e-12)

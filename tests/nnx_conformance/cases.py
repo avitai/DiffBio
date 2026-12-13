@@ -39,6 +39,7 @@ from diffbio.operators.variant.cnn_classifier import (
     CNNVariantClassifier,
     CNNVariantClassifierConfig,
 )
+from datarax.core.element_batch import Element
 
 _DROPOUT = {"has_dropout": True, "rng_streams": ("dropout",)}
 
@@ -64,7 +65,7 @@ def _records(fields: tuple[str, ...], output: str) -> Callable[..., jax.Array]:
     def call(op: nnx.Module, *arrays: jax.Array, rngs: nnx.Rngs) -> jax.Array:
         data = dict(zip(fields, arrays, strict=True))
         keys = jax.random.split(rngs.dropout(), arrays[0].shape[0])
-        return jax.vmap(lambda record, key: op.apply(record, {}, None, key)[0][output])(data, keys)
+        return jax.vmap(lambda record, key: op.apply(Element(record), key).data[output])(data, keys)
 
     return call
 

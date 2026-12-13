@@ -17,6 +17,7 @@ from diffbio.operators.foundation_models.transformer_encoder import (
     TransformerSequenceEncoder,
     TransformerSequenceEncoderConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class FrozenSequenceEncoderAdapter(FoundationBenchmarkAdapterBase):
@@ -52,7 +53,7 @@ class FrozenSequenceEncoderAdapter(FoundationBenchmarkAdapterBase):
                 "reference_sequence_ids and one_hot_sequences "
                 "must share the same leading dimension."
             )
-        result, _, _ = self.encoder.apply({"sequence": sequences}, {}, None)
+        result = self.encoder.apply(Element({"sequence": sequences})).data
         return jnp.asarray(result["embeddings"], dtype=jnp.float32)
 
 

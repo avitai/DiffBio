@@ -27,8 +27,8 @@ from datarax.core.operator import OperatorModule
 from flax import nnx
 
 from diffbio.core import soft_ops
-from jaxtyping import PyTree
 from opifex.neural.operators import FourierNeuralOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -105,25 +105,23 @@ class FNOPeakCaller(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply FNO peak detection to coverage signal.
 
         Args:
-            data: Dict with ``"coverage"`` key — shape ``(batch, length)``
+            element: Input element with ``data``: Dict with ``"coverage"`` key — shape ``(batch,
+                length)``
                 or ``(length,)`` for unbatched.
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
             key: Unused.
             stats: Unused.
 
         Returns:
-            Tuple of (output_data, state, metadata).
+            Transformed Element.
         """
+        data = element.data
         coverage = data["coverage"]
         unbatched = coverage.ndim == 1
         if unbatched:
@@ -148,4 +146,4 @@ class FNOPeakCaller(OperatorModule):
             "peak_probabilities": probs,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

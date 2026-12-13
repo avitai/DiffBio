@@ -16,6 +16,7 @@ from diffbio.pipelines.joint_preprocessing import (
     JointPreprocessingPipeline,
     JointPreprocessingPipelineConfig,
 )
+from datarax.core.element_batch import Element
 
 
 def _counts(n_cells: int, n_genes: int, seed: int) -> jnp.ndarray:
@@ -69,7 +70,7 @@ def _subspace_distance(a: np.ndarray, b: np.ndarray) -> float:
 def test_frozen_features_match_baseline_subspace() -> None:
     counts = _counts(200, 60, seed=0)
     pipeline = _pipeline(60, 3, n_top_genes=25, n_components=10)
-    output, _, _ = pipeline.apply({"counts": counts}, {}, None)
+    output = pipeline.apply(Element({"counts": counts})).data
 
     baseline = frozen_preprocess(np.asarray(counts), n_top_genes=25, n_components=10)
     # The gated (not subset) PCA scores span the same subspace as the baseline's
@@ -80,7 +81,7 @@ def test_frozen_features_match_baseline_subspace() -> None:
 def test_frozen_features_match_baseline_per_component() -> None:
     counts = _counts(200, 60, seed=1)
     pipeline = _pipeline(60, 3, n_top_genes=25, n_components=10)
-    output, _, _ = pipeline.apply({"counts": counts}, {}, None)
+    output = pipeline.apply(Element({"counts": counts})).data
     ours = np.asarray(output["embeddings"])
     baseline = frozen_preprocess(np.asarray(counts), n_top_genes=25, n_components=10)
     for component in range(10):
@@ -97,7 +98,7 @@ def test_frozen_features_match_baseline_per_component() -> None:
 def test_pipeline_produces_annotation_outputs() -> None:
     counts = _counts(120, 40, seed=2)
     pipeline = _pipeline(40, 4, n_top_genes=20, n_components=8)
-    output, _, _ = pipeline.apply({"counts": counts}, {}, None)
+    output = pipeline.apply(Element({"counts": counts})).data
     assert output["embeddings"].shape == (120, 8)
     assert output["logits"].shape == (120, 4)
     assert output["probabilities"].shape == (120, 4)
@@ -118,7 +119,7 @@ def _classification_loss(
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        output, _, _ = model.apply({"counts": counts}, {}, None)
+        output = model.apply(Element({"counts": counts})).data
         log_probs = jax.nn.log_softmax(output["logits"])
         return -jnp.mean(log_probs[jnp.arange(n_cells), labels])
 
@@ -170,8 +171,8 @@ def test_output_is_deterministic() -> None:
     counts = _counts(100, 30, seed=5)
     first = _pipeline(30, 3, n_top_genes=15, n_components=6, seed=7)
     second = _pipeline(30, 3, n_top_genes=15, n_components=6, seed=7)
-    out_first, _, _ = first.apply({"counts": counts}, {}, None)
-    out_second, _, _ = second.apply({"counts": counts}, {}, None)
+    out_first = first.apply(Element({"counts": counts})).data
+    out_second = second.apply(Element({"counts": counts})).data
     np.testing.assert_array_equal(
         np.asarray(out_first["embeddings"]), np.asarray(out_second["embeddings"])
     )
@@ -184,7 +185,7 @@ def test_composition_is_sequential_composite() -> None:
     pipeline = _pipeline(30, 3, n_top_genes=15, n_components=6)
     assert isinstance(pipeline.composite, CompositeOperatorModule)
     assert pipeline.composite.config.strategy is CompositionStrategy.SEQUENTIAL
-    operators = pipeline.composite.config.operators
+    operators = pipeline.composite.operators
     assert operators is not None
     # Norm, rename, SoftHVG, scaler, PCA, rename, probe.
     assert len(operators) == 7
@@ -211,7 +212,7 @@ def test_apply_is_nnx_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: JointPreprocessingPipeline, matrix: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = module.apply({"counts": matrix}, {}, None)
+        output = module.apply(Element({"counts": matrix})).data
         return output["logits"]
 
     logits = run(pipeline, counts)

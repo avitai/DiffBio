@@ -13,6 +13,7 @@ from diffbio.operators.quality_filter import (
     DifferentiableQualityFilter,
     QualityFilterConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # Sequence lengths to test scalability
@@ -51,7 +52,7 @@ class TestQualityFilterScalability:
         data = generate_random_sequence_data(key, length)
         state = {}
 
-        transformed, new_state, metadata = quality_filter.apply(data, state, None, None)
+        transformed = quality_filter.apply(Element(data, state=state), None).data
 
         # Verify correct shapes
         assert transformed["sequence"].shape == (length, 4)
@@ -63,7 +64,7 @@ class TestQualityFilterScalability:
         data = generate_random_sequence_data(key, XLARGE_LENGTH)
         state = {}
 
-        transformed, _, _ = quality_filter.apply(data, state, None, None)
+        transformed = quality_filter.apply(Element(data, state=state), None).data
 
         assert transformed["sequence"].shape == (XLARGE_LENGTH, 4)
         # Values should be finite
@@ -84,13 +85,13 @@ class TestQualityFilterJITPerformance:
 
         @jax.jit
         def jit_apply(data, state):
-            return quality_filter.apply(data, state, None, None)
+            return quality_filter.apply(Element(data, state=state), None)
 
         # First call triggers compilation
-        result1, _, _ = jax.block_until_ready(jit_apply(data, state))
+        result1 = (jax.block_until_ready(jit_apply(data, state))).data
 
         # Second call uses compiled version
-        result2, _, _ = jax.block_until_ready(jit_apply(data, state))
+        result2 = (jax.block_until_ready(jit_apply(data, state))).data
 
         # Results should be identical
         assert jnp.allclose(result1["sequence"], result2["sequence"])
@@ -102,7 +103,7 @@ class TestQualityFilterJITPerformance:
 
         @jax.jit
         def jit_apply(data, state):
-            return quality_filter.apply(data, state, None, None)
+            return quality_filter.apply(Element(data, state=state), None)
 
         key = jax.random.PRNGKey(42)
 
@@ -110,7 +111,8 @@ class TestQualityFilterJITPerformance:
             data = generate_random_sequence_data(key, length)
             state = {}
 
-            result, _, _ = jit_apply(data, state)
+            result = (jit_apply(data, state)).data
+
             assert result["sequence"].shape == (length, 4)
             assert jnp.all(jnp.isfinite(result["sequence"]))
 
@@ -129,7 +131,7 @@ class TestQualityFilterGradientPerformance:
 
         def loss_fn(seq):
             d = {"sequence": seq, "quality_scores": data["quality_scores"]}
-            transformed, _, _ = quality_filter.apply(d, state, None, None)
+            transformed = quality_filter.apply(Element(d, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         grad = jax.grad(loss_fn)(data["sequence"])
@@ -150,7 +152,7 @@ class TestQualityFilterGradientPerformance:
         def loss_and_grad(seq, quality):
             def loss_fn(s):
                 d = {"sequence": s, "quality_scores": quality}
-                transformed, _, _ = quality_filter.apply(d, state, None, None)
+                transformed = quality_filter.apply(Element(d, state=state), None).data
                 return jnp.sum(transformed["sequence"])
 
             return jax.value_and_grad(loss_fn)(seq)
@@ -176,7 +178,7 @@ class TestQualityFilterBenchmarks:
 
         @jax.jit
         def apply(data, state):
-            return quality_filter.apply(data, state, None, None)
+            return quality_filter.apply(Element(data, state=state), None)
 
         return apply
 
@@ -187,10 +189,11 @@ class TestQualityFilterBenchmarks:
         state = {}
 
         # Warm up JIT
-        result, _, _ = jax.block_until_ready(jit_apply(data, state))
+        result = (jax.block_until_ready(jit_apply(data, state))).data
 
         def run_filter():
-            result, _, _ = jax.block_until_ready(jit_apply(data, state))
+            result = (jax.block_until_ready(jit_apply(data, state))).data
+
             return result
 
         result = benchmark(run_filter)
@@ -203,10 +206,11 @@ class TestQualityFilterBenchmarks:
         state = {}
 
         # Warm up JIT
-        result, _, _ = jax.block_until_ready(jit_apply(data, state))
+        result = (jax.block_until_ready(jit_apply(data, state))).data
 
         def run_filter():
-            result, _, _ = jax.block_until_ready(jit_apply(data, state))
+            result = (jax.block_until_ready(jit_apply(data, state))).data
+
             return result
 
         result = benchmark(run_filter)
@@ -219,10 +223,11 @@ class TestQualityFilterBenchmarks:
         state = {}
 
         # Warm up JIT
-        result, _, _ = jax.block_until_ready(jit_apply(data, state))
+        result = (jax.block_until_ready(jit_apply(data, state))).data
 
         def run_filter():
-            result, _, _ = jax.block_until_ready(jit_apply(data, state))
+            result = (jax.block_until_ready(jit_apply(data, state))).data
+
             return result
 
         result = benchmark(run_filter)
@@ -247,13 +252,13 @@ class TestNumericalStability:
         # Very low quality scores (near 0)
         low_quality = jnp.zeros(length)
         data_low = {"sequence": sequence, "quality_scores": low_quality}
-        result_low, _, _ = quality_filter.apply(data_low, {}, None, None)
+        result_low = quality_filter.apply(Element(data_low), None).data
         assert jnp.all(jnp.isfinite(result_low["sequence"]))
 
         # Very high quality scores
         high_quality = jnp.ones(length) * 50.0
         data_high = {"sequence": sequence, "quality_scores": high_quality}
-        result_high, _, _ = quality_filter.apply(data_high, {}, None, None)
+        result_high = quality_filter.apply(Element(data_high), None).data
         assert jnp.all(jnp.isfinite(result_high["sequence"]))
 
     def test_gradient_stability_with_large_sequences(self, rngs):
@@ -267,7 +272,7 @@ class TestNumericalStability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         loss, grads = loss_fn(quality_filter)

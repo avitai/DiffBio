@@ -38,6 +38,7 @@ from diffbio.operators.drug_discovery import (
     smiles_to_graph,
     tanimoto_similarity,
 )
+from datarax.core.element_batch import Element
 
 
 # Test molecules for benchmarking
@@ -130,7 +131,7 @@ def _test_ecfp_fingerprints(molecules: list[tuple[str, str]]) -> dict:
     for name, smiles in molecules:
         try:
             graph = smiles_to_graph(smiles)
-            result, _, _ = fp_op.apply(graph, {}, None)
+            result = fp_op.apply(Element(graph)).data
             fingerprints.append(np.array(result["fingerprint"]))
         except Exception as e:
             print(f"    Warning: Failed for {name}: {e}")
@@ -142,7 +143,7 @@ def _test_ecfp_fingerprints(molecules: list[tuple[str, str]]) -> dict:
     graph = smiles_to_graph(molecules[0][1])
 
     def loss_fn(op, data):
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         return result["fingerprint"].sum()
 
     try:
@@ -184,7 +185,7 @@ def _test_maccs_fingerprints(molecules: list[tuple[str, str]]) -> dict:
     for name, smiles in molecules:
         try:
             graph = smiles_to_graph(smiles)
-            result, _, _ = maccs_op.apply(graph, {}, None)
+            result = maccs_op.apply(Element(graph)).data
             fingerprints.append(np.array(result["fingerprint"]))
         except Exception as e:
             print(f"    Warning: Failed for {name}: {e}")
@@ -196,7 +197,7 @@ def _test_maccs_fingerprints(molecules: list[tuple[str, str]]) -> dict:
     graph = smiles_to_graph(molecules[0][1])
 
     def loss_fn(op, data):
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         return result["fingerprint"].sum()
 
     try:
@@ -244,7 +245,7 @@ def _test_neural_fingerprints(molecules: list[tuple[str, str]]) -> dict:
     for name, smiles in molecules:
         try:
             graph = smiles_to_graph(smiles)
-            result, _, _ = neural_fp.apply(graph, {}, None)
+            result = neural_fp.apply(Element(graph)).data
             fingerprints.append(np.array(result["fingerprint"]))
         except Exception as e:
             print(f"    Warning: Failed for {name}: {e}")
@@ -256,7 +257,7 @@ def _test_neural_fingerprints(molecules: list[tuple[str, str]]) -> dict:
     graph = smiles_to_graph(molecules[0][1])
 
     def loss_fn(op, data):
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         return result["fingerprint"].sum()
 
     try:

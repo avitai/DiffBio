@@ -8,6 +8,7 @@ import flax.nnx as nnx
 import jax
 import jax.numpy as jnp
 import pytest
+from datarax.core.element_batch import Element
 
 
 class TestMotifDiscoveryConfig:
@@ -95,7 +96,7 @@ class TestDifferentiableMotifDiscovery:
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (seq_length,), 0, 4), 4)
 
         data = {"sequence": sequence}
-        result, state, metadata = motif_op.apply(data, {}, None)
+        result = motif_op.apply(Element(data)).data
 
         assert "motif_scores" in result
         assert "motif_positions" in result
@@ -115,7 +116,7 @@ class TestDifferentiableMotifDiscovery:
         )
 
         data = {"sequence": sequences}
-        result, state, metadata = motif_op.apply(data, {}, None)
+        result = motif_op.apply(Element(data)).data
 
         expected_positions = seq_length - config.motif_width + 1
         assert result["motif_scores"].shape == (
@@ -129,7 +130,7 @@ class TestDifferentiableMotifDiscovery:
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (50,), 0, 4), 4)
 
         data = {"sequence": sequence}
-        result, _, _ = motif_op.apply(data, {}, None)
+        result = motif_op.apply(Element(data)).data
 
         pwm = result["pwm"]
 
@@ -146,7 +147,7 @@ class TestDifferentiableMotifDiscovery:
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (50,), 0, 4), 4)
 
         data = {"sequence": sequence}
-        result, _, _ = motif_op.apply(data, {}, None)
+        result = motif_op.apply(Element(data)).data
 
         assert jnp.all(jnp.isfinite(result["motif_scores"]))
         assert jnp.all(jnp.isfinite(result["pwm"]))
@@ -157,7 +158,7 @@ class TestDifferentiableMotifDiscovery:
         extra_data = jnp.array([1.0, 2.0, 3.0])
 
         data = {"sequence": sequence, "extra": extra_data}
-        result, _, _ = motif_op.apply(data, {}, None)
+        result = motif_op.apply(Element(data)).data
 
         assert "extra" in result
         assert jnp.allclose(result["extra"], extra_data)
@@ -185,7 +186,7 @@ class TestMotifDiscoveryDifferentiability:
 
         def loss_fn(op, sequence):
             data = {"sequence": sequence}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["motif_scores"].sum()
 
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (50,), 0, 4), 4)
@@ -201,7 +202,7 @@ class TestMotifDiscoveryDifferentiability:
 
         def loss_fn(op, sequence):
             data = {"sequence": sequence}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["motif_scores"].mean()
 
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (50,), 0, 4), 4)
@@ -219,7 +220,7 @@ class TestMotifDiscoveryDifferentiability:
 
         def loss_fn(sequence):
             data = {"sequence": sequence}
-            result, _, _ = motif_op.apply(data, {}, None)
+            result = motif_op.apply(Element(data)).data
             return result["motif_scores"].sum()
 
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (50,), 0, 4), 4).astype(
@@ -255,7 +256,7 @@ class TestMotifDiscoveryJITCompatibility:
         @jax.jit
         def jit_apply(sequence):
             data = {"sequence": sequence}
-            result, _, _ = motif_op.apply(data, {}, None)
+            result = motif_op.apply(Element(data)).data
             return result["motif_scores"]
 
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (50,), 0, 4), 4)
@@ -275,7 +276,7 @@ class TestMotifDiscoveryJITCompatibility:
         def loss_and_grad(sequence):
             def loss_fn(seq):
                 data = {"sequence": seq}
-                result, _, _ = motif_op.apply(data, {}, None)
+                result = motif_op.apply(Element(data)).data
                 return result["motif_scores"].sum()
 
             return jax.value_and_grad(loss_fn)(sequence)
@@ -316,7 +317,7 @@ class TestPWMScanning:
         sequence = jax.nn.one_hot(jax.random.randint(jax.random.key(0), (50,), 0, 4), 4)
 
         data = {"sequence": sequence}
-        result, _, _ = motif_op.apply(data, {}, None)
+        result = motif_op.apply(Element(data)).data
 
         scores = result["motif_scores"]
 

@@ -11,6 +11,7 @@ from diffbio.operators.epigenomics.fno_peak_calling import (
     FNOPeakCaller,
     FNOPeakCallerConfig,
 )
+from datarax.core.element_batch import Element
 
 
 @pytest.fixture()
@@ -52,7 +53,7 @@ class TestFNOPeakCaller:
         config = FNOPeakCallerConfig(hidden_channels=16, modes=8, num_layers=2)
         op = FNOPeakCaller(config, rngs=rngs)
 
-        result, state, meta = op.apply(coverage_data, {}, None)
+        result = op.apply(Element(coverage_data)).data
         assert "peak_probabilities" in result
         assert "peak_scores" in result
         assert "coverage" in result
@@ -70,7 +71,7 @@ class TestFNOPeakCaller:
         config = FNOPeakCallerConfig(hidden_channels=16, modes=8, num_layers=2)
         op = FNOPeakCaller(config, rngs=rngs)
 
-        result, _, _ = op.apply(coverage_data, {}, None)
+        result = op.apply(Element(coverage_data)).data
         assert result["peak_probabilities"].shape == coverage_data["coverage"].shape
 
     def test_probabilities_in_unit_interval(self, rngs: nnx.Rngs, coverage_data: dict) -> None:
@@ -78,7 +79,7 @@ class TestFNOPeakCaller:
         config = FNOPeakCallerConfig(hidden_channels=16, modes=8, num_layers=2)
         op = FNOPeakCaller(config, rngs=rngs)
 
-        result, _, _ = op.apply(coverage_data, {}, None)
+        result = op.apply(Element(coverage_data)).data
         probs = result["peak_probabilities"]
         assert jnp.all(probs >= 0.0)
         assert jnp.all(probs <= 1.0)
@@ -89,7 +90,7 @@ class TestFNOPeakCaller:
         op = FNOPeakCaller(config, rngs=rngs)
 
         def loss_fn(cov: jnp.ndarray) -> jnp.ndarray:
-            result, _, _ = op.apply({"coverage": cov}, {}, None)
+            result = op.apply(Element({"coverage": cov})).data
             return jnp.sum(result["peak_probabilities"])
 
         grads = jax.grad(loss_fn)(coverage_data["coverage"])
@@ -103,7 +104,7 @@ class TestFNOPeakCaller:
 
         key = jax.random.key(1)
         coverage = jax.nn.relu(jax.random.normal(key, (128,))) * 10
-        result, _, _ = op.apply({"coverage": coverage}, {}, None)
+        result = op.apply(Element({"coverage": coverage})).data
         assert result["peak_probabilities"].shape == (128,)
 
     def test_jit_compatible(self, rngs: nnx.Rngs, coverage_data: dict) -> None:
@@ -113,7 +114,7 @@ class TestFNOPeakCaller:
 
         @nnx.jit
         def forward(operator: FNOPeakCaller, data: dict) -> dict:
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result
 
         result = forward(op, coverage_data)

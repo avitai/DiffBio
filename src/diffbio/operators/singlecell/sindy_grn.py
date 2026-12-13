@@ -32,9 +32,10 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core import soft_ops
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -198,25 +199,22 @@ class SINDyGRNOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply SINDy GRN inference.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Expression matrix ``(n_timepoints, n_genes)``
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
             key: Unused.
             stats: Unused.
 
         Returns:
-            Tuple of (output_data, state, metadata).
+            Transformed Element.
         """
+        data = element.data
         counts = data["counts"]  # (n_timepoints, n_genes)
         cfg = self.config
 
@@ -236,12 +234,10 @@ class SINDyGRNOperator(OperatorModule):
             ridge_alpha=cfg.ridge_alpha,
         )
 
-        return (
-            {
+        return element.replace(
+            data={
                 **data,
                 "grn_coefficients": coefficients,
                 "grn_equations": coefficients,
-            },
-            state,
-            metadata,
+            }
         )

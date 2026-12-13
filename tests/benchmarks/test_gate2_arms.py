@@ -14,6 +14,7 @@ from benchmarks.singlecell._gate2_arms import (
 from substrax.optim import OptimizerConfig
 
 from diffbio.pipelines.minibatch_training import MiniBatchConfig
+from datarax.core.element_batch import Element
 
 
 def _structured_counts(
@@ -126,7 +127,7 @@ def test_learnable_projection_untrained_matches_frozen_pca_features() -> None:
         rngs=nnx.Rngs(0),
     )
     centered = jnp.asarray(transform.scaled(test_counts) - transform.pca_mean)
-    untrained = projection.apply({"features": centered}, {}, None)[0]["projection"]
+    untrained = projection.apply(Element({"features": centered})).data["projection"]
     np.testing.assert_allclose(np.asarray(untrained), frozen_features, atol=1e-4)
 
 

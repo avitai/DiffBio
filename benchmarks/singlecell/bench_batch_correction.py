@@ -40,6 +40,7 @@ from diffbio.sources.immune_human import (
     ImmuneHumanConfig,
     ImmuneHumanSource,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +125,7 @@ class BatchCorrectionBenchmark(DiffBioBenchmark):
             "embeddings": embeddings,
             "batch_labels": jnp.array(batch_labels),
         }
-        result, _, _ = operator.apply(input_data, {}, None)
+        result = operator.apply(Element(input_data)).data
         corrected = result["corrected_embeddings"]
 
         # 3. Compute scib-metrics
@@ -139,7 +140,7 @@ class BatchCorrectionBenchmark(DiffBioBenchmark):
 
         # Loss function for gradient check
         def loss_fn(model: DifferentiableHarmony, d: dict[str, Any]) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["corrected_embeddings"])
 
         baselines = INTEGRATION_BASELINES.get("immune_human", {})
@@ -150,7 +151,7 @@ class BatchCorrectionBenchmark(DiffBioBenchmark):
             "input_data": input_data,
             "loss_fn": loss_fn,
             "n_items": n_cells,
-            "iterate_fn": lambda: operator.apply(input_data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(input_data)),
             "baselines": baselines,
             "dataset_info": {
                 "name": "immune_human",

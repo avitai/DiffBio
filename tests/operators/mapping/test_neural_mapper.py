@@ -16,6 +16,7 @@ from diffbio.operators.mapping.neural_mapper import (
     NeuralReadMapperConfig,
 )
 from tests.fixtures.datarax_batching import assert_batched_training_differentiates
+from datarax.core.element_batch import Element
 
 
 class TestNeuralReadMapperConfig:
@@ -104,7 +105,7 @@ class TestNeuralReadMapper:
         """Test that output contains alignment scores."""
         op = NeuralReadMapper(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "alignment_scores" in transformed
         # Scores for each reference position
@@ -115,7 +116,7 @@ class TestNeuralReadMapper:
         """Test that output contains position probabilities."""
         op = NeuralReadMapper(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "position_probs" in transformed
         # Softmax probabilities over positions
@@ -125,7 +126,7 @@ class TestNeuralReadMapper:
         """Test that position probabilities sum to 1."""
         op = NeuralReadMapper(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         prob_sum = jnp.sum(transformed["position_probs"], axis=-1)
         assert jnp.allclose(prob_sum, 1.0, atol=1e-5)
@@ -134,7 +135,7 @@ class TestNeuralReadMapper:
         """Test that output contains best mapping position."""
         op = NeuralReadMapper(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "best_position" in transformed
         assert transformed["best_position"].shape == (1,)
@@ -143,7 +144,7 @@ class TestNeuralReadMapper:
         """Test that best position is valid index."""
         op = NeuralReadMapper(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         pos = transformed["best_position"]
         assert jnp.all(pos >= 0)
@@ -153,7 +154,7 @@ class TestNeuralReadMapper:
         """Test that output contains mapping quality score."""
         op = NeuralReadMapper(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "mapping_quality" in transformed
         assert transformed["mapping_quality"].shape == (1,)
@@ -188,7 +189,7 @@ class TestGradientFlow:
 
         def loss_fn(read_input):
             data = {"read": read_input, "reference": reference}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["alignment_scores"].sum()
 
         grad = jax.grad(loss_fn)(read)
@@ -213,7 +214,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["alignment_scores"].sum()
 
         loss, grads = loss_fn(op)
@@ -240,7 +241,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["mapping_quality"].sum()
 
         loss, grads = loss_fn(op)
@@ -280,9 +281,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["alignment_scores"]).all()
 
 
@@ -309,7 +311,7 @@ class TestEdgeCases:
         reference = jax.nn.one_hot(ref_indices, 4)
 
         data = {"read": read, "reference": reference}
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["alignment_scores"]).all()
 
     def test_long_reference(self, rngs):
@@ -332,7 +334,7 @@ class TestEdgeCases:
         reference = jax.nn.one_hot(ref_indices, 4)
 
         data = {"read": read, "reference": reference}
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["alignment_scores"].shape == (1, 500)
 
     def test_batch_processing(self, rngs):
@@ -356,5 +358,5 @@ class TestEdgeCases:
         reference = jax.nn.one_hot(ref_indices, 4)
 
         data = {"read": read, "reference": reference}
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["alignment_scores"].shape == (batch_size, 100)

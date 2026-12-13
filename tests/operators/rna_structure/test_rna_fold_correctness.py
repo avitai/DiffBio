@@ -30,6 +30,7 @@ from diffbio.operators.rna_structure.rna_folding import (
     DifferentiableRNAFold,
     RNAFoldConfig,
 )
+from datarax.core.element_batch import Element
 
 # RNA nucleotide one-hot indices: A=0, C=1, G=2, U=3
 _RNA_CHAR_TO_INDEX: dict[str, int] = {"A": 0, "C": 1, "G": 2, "U": 3}
@@ -139,7 +140,7 @@ def _check_shape_and_range(
         Dictionary with shape_correct, values_in_range, is_symmetric.
     """
     seq = encode_rna_string(test_case.sequence)
-    result, _, _ = predictor.apply({"sequence": seq}, {}, None)
+    result = predictor.apply(Element({"sequence": seq})).data
     bp_probs = result["bp_probs"]
 
     length = len(test_case.sequence)
@@ -169,7 +170,7 @@ def _check_partition_function(
         partition_function_positive.
     """
     seq = encode_rna_string(test_case.sequence)
-    result, _, _ = predictor.apply({"sequence": seq}, {}, None)
+    result = predictor.apply(Element({"sequence": seq})).data
     log_z = result["partition_function"]
 
     is_finite = bool(jnp.isfinite(log_z))
@@ -213,13 +214,13 @@ def _check_known_pairs(
 
     # Hairpin
     seq_h = encode_rna_string(hairpin_case.sequence)
-    res_h, _, _ = predictor.apply({"sequence": seq_h}, {}, None)
+    res_h = predictor.apply(Element({"sequence": seq_h})).data
     bp_h = res_h["bp_probs"]
     hairpin_mean = _mean_at_pairs(bp_h, hairpin_case.known_pairs)
 
     # Stem
     seq_s = encode_rna_string(stem_case.sequence)
-    res_s, _, _ = predictor.apply({"sequence": seq_s}, {}, None)
+    res_s = predictor.apply(Element({"sequence": seq_s})).data
     bp_s = res_s["bp_probs"]
     stem_mean = _mean_at_pairs(bp_s, stem_case.known_pairs)
 
@@ -258,7 +259,7 @@ def _check_gradient_flow(
         input_data: dict[str, jnp.ndarray],
     ) -> jnp.ndarray:
         """Sum of bp_probs as a scalar loss."""
-        result, _, _ = model.apply(input_data, {}, None)
+        result = model.apply(Element(input_data)).data
         return result["bp_probs"].sum()
 
     return check_gradient_flow(loss_fn, predictor, data)

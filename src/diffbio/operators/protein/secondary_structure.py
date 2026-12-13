@@ -34,6 +34,7 @@ from flax import nnx
 from jaxtyping import Array, Float
 
 from diffbio.core import soft_ops
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -406,25 +407,22 @@ class DifferentiableSecondaryStructure(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply secondary structure prediction.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - coordinates: Float[Array, "batch length 4 3"]
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
             key: Unused.
             stats: Optional statistics (unused).
 
         Returns:
-            Tuple of (output_data, state, metadata).
+            Transformed Element.
         """
+        data = element.data
         coords = data["coordinates"]
 
         # Compute H-bond matrix
@@ -449,7 +447,7 @@ class DifferentiableSecondaryStructure(OperatorModule):
         if constraint_loss is not None:
             output_data["backbone_constraint_loss"] = constraint_loss
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)
 
     def _backbone_constraint_loss(
         self,

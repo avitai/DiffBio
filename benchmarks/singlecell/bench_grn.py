@@ -39,6 +39,7 @@ from diffbio.sources.bengrn_ground_truth import (
     BenGRNConfig,
     BenGRNSource,
 )
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -137,7 +138,7 @@ class GRNBenchmark(DiffBioBenchmark):
             tgt: jax.Array,
         ) -> jax.Array:
             def _loss(m: DifferentiableGRN) -> jax.Array:
-                res, _, _ = m.apply(data, {}, None)
+                res = m.apply(Element(data)).data
                 # Reconstruct expression from TF activity and GRN matrix
                 reconstructed = res["tf_activity"] @ res["grn_matrix"]
                 recon_loss = jnp.mean((reconstructed - tgt) ** 2)
@@ -154,7 +155,7 @@ class GRNBenchmark(DiffBioBenchmark):
             if (step + 1) % 50 == 0:
                 logger.info("  step %d/%d  loss=%.4f", step + 1, n_steps, float(loss_val))
 
-        result, _, _ = operator.apply(input_data, {}, None)
+        result = operator.apply(Element(input_data)).data
 
         grn_matrix = result["grn_matrix"]
         logger.info("  GRN shape: %s", grn_matrix.shape)
@@ -174,7 +175,7 @@ class GRNBenchmark(DiffBioBenchmark):
 
         # Loss function for gradient check
         def loss_fn(model: DifferentiableGRN, d: dict[str, Any]) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["grn_matrix"])
 
         return {
@@ -183,7 +184,7 @@ class GRNBenchmark(DiffBioBenchmark):
             "input_data": input_data,
             "loss_fn": loss_fn,
             "n_items": n_cells,
-            "iterate_fn": lambda: operator.apply(input_data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(input_data)),
             "baselines": GRN_BASELINES,
             "dataset_info": {
                 "n_cells": n_cells,

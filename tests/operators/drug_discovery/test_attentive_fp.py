@@ -12,6 +12,7 @@ import pytest
 from flax import nnx
 
 from tests.fixtures.datarax_batching import assert_batched_training_differentiates
+from datarax.core.element_batch import Element
 
 
 class TestAttentiveFPConfigImport:
@@ -157,7 +158,7 @@ class TestAttentiveFP:
 
     def test_output_shape(self, attentive_fp, sample_data, config):
         """Test that output has correct shape."""
-        result, state, metadata = attentive_fp.apply(sample_data, {}, None)
+        result = attentive_fp.apply(Element(sample_data)).data
 
         # Should have fingerprint with out_dim
         assert "fingerprint" in result
@@ -165,14 +166,14 @@ class TestAttentiveFP:
 
     def test_output_finite(self, attentive_fp, sample_data):
         """Test that outputs are finite."""
-        result, _, _ = attentive_fp.apply(sample_data, {}, None)
+        result = attentive_fp.apply(Element(sample_data)).data
 
         fingerprint = result["fingerprint"]
         assert jnp.all(jnp.isfinite(fingerprint))
 
     def test_attention_weights_available(self, attentive_fp, sample_data):
         """Test that attention weights are available for interpretability."""
-        result, _, _ = attentive_fp.apply(sample_data, {}, None)
+        result = attentive_fp.apply(Element(sample_data)).data
 
         # Should have attention weights
         assert "attention_weights" in result
@@ -196,7 +197,7 @@ class TestAttentiveFP:
 
     def test_preserves_input_data(self, attentive_fp, sample_data):
         """Test that input data is preserved in output."""
-        result, _, _ = attentive_fp.apply(sample_data, {}, None)
+        result = attentive_fp.apply(Element(sample_data)).data
 
         assert "node_features" in result
         assert jnp.allclose(result["node_features"], sample_data["node_features"])
@@ -243,7 +244,7 @@ class TestAttentiveFPDifferentiability:
                 "edge_features": edge_features,
                 "node_mask": node_mask,
             }
-            result, _, _ = attentive_fp.apply(data, {}, None)
+            result = attentive_fp.apply(Element(data)).data
             return jnp.sum(result["fingerprint"])
 
         # Should not raise
@@ -271,7 +272,7 @@ class TestAttentiveFPDifferentiability:
                 "edge_features": edge_feats,
                 "node_mask": node_mask,
             }
-            result, _, _ = attentive_fp.apply(data, {}, None)
+            result = attentive_fp.apply(Element(data)).data
             return jnp.sum(result["fingerprint"])
 
         # Should not raise
@@ -316,7 +317,7 @@ class TestAttentiveFPJIT:
                 "edge_features": edge_feats,
                 "node_mask": mask,
             }
-            result, _, _ = attentive_fp.apply(data, {}, None)
+            result = attentive_fp.apply(Element(data)).data
             return result["fingerprint"]
 
         # Should not raise
@@ -414,7 +415,7 @@ class TestAttentiveFPWithoutEdgeFeatures:
             "node_mask": node_mask,
         }
 
-        result, _, _ = attentive_fp.apply(data, {}, None)
+        result = attentive_fp.apply(Element(data)).data
 
         assert "fingerprint" in result
         assert result["fingerprint"].shape == (32,)

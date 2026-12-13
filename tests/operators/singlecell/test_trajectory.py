@@ -15,6 +15,7 @@ from diffbio.operators.singlecell.trajectory import (
     FateProbabilityConfig,
     PseudotimeConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +132,7 @@ class TestDifferentiablePseudotime:
     def test_output_keys(self, config: PseudotimeConfig, linear_data: dict) -> None:
         """Output must contain pseudotime, diffusion_components, transition_matrix."""
         op = DifferentiablePseudotime(config)
-        result, state, meta = op.apply(linear_data, {}, None)
+        result = op.apply(Element(linear_data)).data
 
         assert "pseudotime" in result
         assert "diffusion_components" in result
@@ -142,7 +143,7 @@ class TestDifferentiablePseudotime:
         n_cells = linear_data["embeddings"].shape[0]
         n_comp = config.n_diffusion_components
         op = DifferentiablePseudotime(config)
-        result, _, _ = op.apply(linear_data, {}, None)
+        result = op.apply(Element(linear_data)).data
 
         assert result["pseudotime"].shape == (n_cells,)
         assert result["diffusion_components"].shape == (n_cells, n_comp)
@@ -153,7 +154,7 @@ class TestDifferentiablePseudotime:
         embeddings = _make_linear_trajectory(n_cells=30, n_features=10)
         data = {"embeddings": embeddings}
         op = DifferentiablePseudotime(config)
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         pt = result["pseudotime"]
         # The first third of cells should generally have lower pseudotime
@@ -167,7 +168,7 @@ class TestDifferentiablePseudotime:
     ) -> None:
         """Root cell should have the smallest pseudotime (approx 0)."""
         op = DifferentiablePseudotime(config)
-        result, _, _ = op.apply(linear_data, {}, None)
+        result = op.apply(Element(linear_data)).data
 
         pt = result["pseudotime"]
         root_idx = config.root_cell_index
@@ -179,7 +180,7 @@ class TestDifferentiablePseudotime:
     ) -> None:
         """Transition matrix rows should sum to 1."""
         op = DifferentiablePseudotime(config)
-        result, _, _ = op.apply(linear_data, {}, None)
+        result = op.apply(Element(linear_data)).data
 
         row_sums = jnp.sum(result["transition_matrix"], axis=1)
         assert jnp.allclose(row_sums, 1.0, atol=1e-5)
@@ -219,7 +220,7 @@ class TestDifferentiableFateProbability:
             root_cell_index=0,
         )
         pt_op = DifferentiablePseudotime(pt_config)
-        pt_result, _, _ = pt_op.apply({"embeddings": embeddings}, {}, None)
+        pt_result = pt_op.apply(Element({"embeddings": embeddings})).data
         return {
             "transition_matrix": pt_result["transition_matrix"],
             "terminal_states": terminal_states,
@@ -229,7 +230,7 @@ class TestDifferentiableFateProbability:
         """Output must contain fate_probabilities and macrostates."""
         config = FateProbabilityConfig(n_macrostates=2)
         op = DifferentiableFateProbability(config)
-        result, _, _ = op.apply(branching_data, {}, None)
+        result = op.apply(Element(branching_data)).data
 
         assert "fate_probabilities" in result
         assert "macrostates" in result
@@ -238,7 +239,7 @@ class TestDifferentiableFateProbability:
         """Each cell's fate probabilities should sum to ~1."""
         config = FateProbabilityConfig(n_macrostates=2)
         op = DifferentiableFateProbability(config)
-        result, _, _ = op.apply(branching_data, {}, None)
+        result = op.apply(Element(branching_data)).data
 
         row_sums = jnp.sum(result["fate_probabilities"], axis=1)
         assert jnp.allclose(row_sums, 1.0, atol=1e-4)
@@ -247,7 +248,7 @@ class TestDifferentiableFateProbability:
         """Terminal cells should have probability 1 for their own absorbing state."""
         config = FateProbabilityConfig(n_macrostates=2)
         op = DifferentiableFateProbability(config)
-        result, _, _ = op.apply(branching_data, {}, None)
+        result = op.apply(Element(branching_data)).data
 
         terminal = branching_data["terminal_states"]
         fate = result["fate_probabilities"]
@@ -265,7 +266,7 @@ class TestDifferentiableFateProbability:
 
         config = FateProbabilityConfig(n_macrostates=2)
         op = DifferentiableFateProbability(config)
-        result, _, _ = op.apply(branching_data, {}, None)
+        result = op.apply(Element(branching_data)).data
 
         fate = result["fate_probabilities"]
 
@@ -301,7 +302,7 @@ class TestGradientFlow:
 
         def loss_fn(emb: jax.Array) -> jax.Array:
             data = {"embeddings": emb}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return jnp.sum(result["pseudotime"])
 
         grad = jax.grad(loss_fn)(embeddings)
@@ -327,7 +328,7 @@ class TestGradientFlow:
                 "transition_matrix": t_matrix,
                 "terminal_states": terminal_states,
             }
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return jnp.sum(result["fate_probabilities"])
 
         grad = jax.grad(loss_fn)(transition_matrix)
@@ -358,9 +359,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def run(d: dict) -> tuple:
-            return op.apply(d, {}, None)
+            return op.apply(Element(d))
 
-        result, _, _ = run(data)
+        result = (run(data)).data
+
         assert jnp.isfinite(result["pseudotime"]).all()
 
     def test_jit_fate(self) -> None:
@@ -380,9 +382,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def run(d: dict) -> tuple:
-            return op.apply(d, {}, None)
+            return op.apply(Element(d))
 
-        result, _, _ = run(data)
+        result = (run(data)).data
+
         assert jnp.isfinite(result["fate_probabilities"]).all()
 
 
@@ -406,7 +409,7 @@ class TestEdgeCases:
         data = {"embeddings": embeddings}
 
         op = DifferentiablePseudotime(config)
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assert result["pseudotime"].shape == (5,)
         assert jnp.isfinite(result["pseudotime"]).all()
@@ -426,7 +429,7 @@ class TestEdgeCases:
             "terminal_states": terminal_states,
         }
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         fate = result["fate_probabilities"]
 
         # All probabilities should be 1 for the single terminal state

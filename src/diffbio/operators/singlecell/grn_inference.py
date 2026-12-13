@@ -33,11 +33,12 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.constants import EPSILON
 from diffbio.core import soft_ops
 from diffbio.core.gnn_components import GATv2Layer
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -256,25 +257,21 @@ class DifferentiableGRN(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply differentiable GRN inference.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"tf_indices"``: Indices of TF genes ``(n_tfs,)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains all original keys plus:
 
                     - ``"grn_matrix"``: Sparse regulatory matrix ``(n_tfs, n_genes)``
@@ -282,6 +279,7 @@ class DifferentiableGRN(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]  # (n_cells, n_genes)
         tf_indices = data["tf_indices"]  # (n_tfs,)
 
@@ -331,4 +329,4 @@ class DifferentiableGRN(OperatorModule):
             "tf_activity": tf_activity,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

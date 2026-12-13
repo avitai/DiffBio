@@ -10,7 +10,7 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import PyTree
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -57,13 +57,12 @@ class LinearEmbeddingProbe(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Predict class probabilities from input embeddings."""
+        data = element.data
         del key, stats
 
         embeddings = data["embeddings"]
@@ -81,4 +80,4 @@ class LinearEmbeddingProbe(OperatorModule):
             "probabilities": probabilities,
             "predicted_labels": predicted_labels,
         }
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

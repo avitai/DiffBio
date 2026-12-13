@@ -34,6 +34,7 @@ from diffbio.operators.preprocessing.error_correction import (
     ErrorCorrectionConfig,
     SoftErrorCorrection,
 )
+from datarax.core.element_batch import Element
 
 
 # ------------------------------------------------------------------
@@ -234,7 +235,7 @@ def _test_adapter_removal(
     remover = SoftAdapterRemoval(config, rngs=nnx.Rngs(42))
 
     data = {"sequence": sequence, "quality_scores": quality_scores}
-    result, _, _ = remover.apply(data, {}, None)
+    result = remover.apply(Element(data)).data
 
     # Shape checks
     shape_ok = (
@@ -289,7 +290,7 @@ def _test_duplicate_weighting(
     )
 
     data = {"sequence": sequences, "quality_scores": quality_scores}
-    result, _, _ = weighter.apply(data, {}, None)
+    result = weighter.apply(Element(data)).data
 
     batch_size = sequences.shape[0]
     read_length = sequences.shape[1]
@@ -344,7 +345,7 @@ def _test_error_correction(
     corrector = SoftErrorCorrection(config, rngs=nnx.Rngs(42))
 
     data = {"sequence": sequence, "quality_scores": quality_scores}
-    result, _, _ = corrector.apply(data, {}, None)
+    result = corrector.apply(Element(data)).data
 
     # Shape checks
     shape_ok = (

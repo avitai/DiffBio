@@ -21,6 +21,7 @@ from jaxtyping import Array, Float
 from diffbio.configs import TemperatureConfig, apply_stochastic_sampling_defaults
 from diffbio.core.base_operators import EncoderDecoderOperator, TemperatureOperator
 from diffbio.utils.nn_utils import ARTIFEX_RELU_BATCH_NORM_MLP_KWARGS
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -147,17 +148,21 @@ class DifferentiableMetagenomicBinner(TemperatureOperator, EncoderDecoderOperato
         )
 
     def encode(
-        self, x: Float[Array, "batch input_dim"]
+        self,
+        x: Float[Array, "batch input_dim"],
+        *,
+        rngs: nnx.Rngs | None = None,
     ) -> tuple[Float[Array, "batch latent"], Float[Array, "batch latent"]]:
         """Encode input to latent distribution.
 
         Args:
             x: Concatenated TNF and abundance features.
+            rngs: Optional dropout RNGs for call-time dropout.
 
         Returns:
             Tuple of (mu, logvar).
         """
-        encoded = self.encoder_backbone(x)
+        encoded = self.encoder_backbone(x, rngs=rngs)
         if isinstance(encoded, tuple):
             raise TypeError("Metagenomic binner encoder backbone must return a single tensor.")
 
@@ -167,17 +172,21 @@ class DifferentiableMetagenomicBinner(TemperatureOperator, EncoderDecoderOperato
         return mu, logvar
 
     def decode(
-        self, z: Float[Array, "batch latent"]
+        self,
+        z: Float[Array, "batch latent"],
+        *,
+        rngs: nnx.Rngs | None = None,
     ) -> tuple[Float[Array, "batch n_tnf"], Float[Array, "batch n_abundance"]]:
         """Decode latent to reconstructed features.
 
         Args:
             z: Latent representation.
+            rngs: Optional dropout RNGs for call-time dropout.
 
         Returns:
             Tuple of (tnf, abundance).
         """
-        decoded = self.decoder_backbone(z)
+        decoded = self.decoder_backbone(z, rngs=rngs)
         if isinstance(decoded, tuple):
             raise TypeError("Metagenomic binner decoder backbone must return a single tensor.")
 
@@ -210,44 +219,40 @@ class DifferentiableMetagenomicBinner(TemperatureOperator, EncoderDecoderOperato
 
     def apply(
         self,
-        data: dict[str, Array],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Array], dict[str, Any], dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply metagenomic binning.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - tnf: Float[Array, "n_contigs n_tnf"]
                 - abundance: Float[Array, "n_contigs n_samples"]
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
             key: The record's PRNG key; in train mode the latent sample is drawn
                 from it, in eval mode the mean is used and no key is needed.
             stats: Optional statistics dict.
 
         Returns:
-            Tuple of (output_data, state, metadata).
+            Transformed Element.
         """
+        data = element.data
         tnf = data["tnf"]
         abundance = data["abundance"]
 
         # Concatenate features
         x = jnp.concatenate([tnf, abundance], axis=-1)
 
-        # Encode
-        mu, logvar = self.encode(x)
-
-        # Sample latent (use mu during eval for determinism)
+        # Encode, sample latent, and decode (use mu and no dropout during eval)
         if self.latent_sampling_mode.deterministic:
+            mu, logvar = self.encode(x)
             z = mu  # Eval mode: deterministic
+            tnf_recon, abundance_recon = self.decode(z)
         else:
-            z = self.reparameterize(mu, logvar, require_key(key, self))  # Train mode
-
-        # Decode
-        tnf_recon, abundance_recon = self.decode(z)
+            enc_key, latent_key, dec_key = jax.random.split(require_key(key, self), 3)
+            mu, logvar = self.encode(x, rngs=nnx.Rngs(dropout=enc_key))
+            z = self.reparameterize(mu, logvar, latent_key)  # Train mode
+            tnf_recon, abundance_recon = self.decode(z, rngs=nnx.Rngs(dropout=dec_key))
 
         # Soft cluster assignments
         cluster_assignments = self.soft_cluster(z)
@@ -263,7 +268,7 @@ class DifferentiableMetagenomicBinner(TemperatureOperator, EncoderDecoderOperato
             "reconstructed_abundance": abundance_recon,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)
 
 
 def create_metagenomic_binner(

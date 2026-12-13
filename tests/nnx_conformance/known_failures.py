@@ -4,31 +4,13 @@ A check listed here must fail with a ``ConformanceError``, not crash, and the ch
 the defect deletes its entries.
 """
 
-_DATARAX_STATISTICS = (
-    "datarax 0.1.17 OperatorModule keeps nnx.Variable(None) as _statistics "
-    "(datarax/core/operator.py:236); datarax main e0d7414 builds it at its real shape at "
-    "construction, unreleased: delete at the datarax re-pin"
-)
-
 KNOWN_FAILURES: dict[tuple[str, str], str] = {
-    (
-        "diffbio.operators.assembly.gnn_assembly.GNNAssemblyNavigator",
-        "state_holds_arrays",
-    ): _DATARAX_STATISTICS,
-    (
-        "diffbio.operators.singlecell.communication.DifferentiableCellCommunication",
-        "state_holds_arrays",
-    ): _DATARAX_STATISTICS,
-    (
-        "diffbio.operators.drug_discovery.attentive_fp.AttentiveFP",
-        "state_holds_arrays",
-    ): _DATARAX_STATISTICS,
-    (
-        "diffbio.operators.mapping.neural_mapper.NeuralReadMapper",
-        "state_holds_arrays",
-    ): _DATARAX_STATISTICS,
     (
         "diffbio.operators.variant.cnn_classifier.CNNVariantClassifier",
         "state_holds_arrays",
-    ): _DATARAX_STATISTICS,
+    ): (
+        "avitai-artifex 0.1.19 artifex.generative_models.core.base.CNN stores Python config "
+        "values (dropout_rate, groups, hidden_dims, use_batch_norm, use_depthwise_separable, "
+        "use_transpose) in nnx.Variable/nnx.Cache"
+    ),
 }

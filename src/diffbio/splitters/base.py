@@ -7,7 +7,7 @@ This module provides the base classes for dataset splitting:
 """
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sized
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -135,6 +135,23 @@ class SplitterModule(StructuralModule):
             self.rngs, streams=("split", "default"), context=f"{type(self).__name__} splitting"
         )
 
+    @staticmethod
+    def _source_length(data_source: DataSourceModule) -> int:
+        """Return the number of records in a sized data source.
+
+        Args:
+            data_source: Datarax data source to measure.
+
+        Returns:
+            Total record count.
+
+        Raises:
+            TypeError: If ``data_source`` does not implement ``__len__``.
+        """
+        if not isinstance(data_source, Sized):
+            raise TypeError(f"{type(data_source).__name__} must implement __len__ to be split.")
+        return len(data_source)
+
     def split(self, data_source: DataSourceModule) -> SplitResult:
         """Split a data source into train/valid/test indices.
 
@@ -260,15 +277,12 @@ class SplitterModule(StructuralModule):
             valid_elements = [data_source[int(i)] for i in split_result.valid_indices]
             test_elements = [data_source[int(i)] for i in split_result.test_indices]
 
-            train_config = MemorySourceConfig(
-                shuffle=True,
-                seed=self.config.seed,  # pyright: ignore[reportCallIssue]
-            )
-            valid_config = MemorySourceConfig(shuffle=False)
-            test_config = MemorySourceConfig(shuffle=False)
+            train_config = MemorySourceConfig()
+            valid_config = MemorySourceConfig()
+            test_config = MemorySourceConfig()
 
             return (
-                MemorySource(train_config, data=train_elements, rngs=self.rngs),
-                MemorySource(valid_config, data=valid_elements, rngs=self.rngs),
-                MemorySource(test_config, data=test_elements, rngs=self.rngs),
+                MemorySource(train_config, data=train_elements),
+                MemorySource(valid_config, data=valid_elements),
+                MemorySource(test_config, data=test_elements),
             )

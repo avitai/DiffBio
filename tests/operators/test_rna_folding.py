@@ -15,6 +15,7 @@ from diffbio.operators.rna_structure import (
     RNAFoldConfig,
     create_rna_fold_predictor,
 )
+from datarax.core.element_batch import Element
 
 
 class TestRNAFoldConfig:
@@ -92,7 +93,7 @@ class TestDifferentiableRNAFold:
         )
 
         data = {"sequence": sequence}
-        result, state, metadata = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         # Check output keys
         assert "sequence" in result
@@ -113,7 +114,7 @@ class TestDifferentiableRNAFold:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         bp_probs = result["bp_probs"]
 
@@ -143,7 +144,7 @@ class TestDifferentiableRNAFold:
         )
 
         data = {"sequence": sequences}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         assert result["bp_probs"].shape == (batch_size, seq_len, seq_len)
         assert result["partition_function"].shape == (batch_size,)
@@ -160,7 +161,7 @@ class TestDifferentiableRNAFold:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         bp_probs = result["bp_probs"]
 
@@ -194,7 +195,7 @@ class TestDifferentiableRNAFold:
 
         def loss_fn(seq):
             data = {"sequence": seq}
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
             # Use partition function as loss (not normalized, so gradient flows)
             # Also weight bp_probs by position to break symmetry
             weights = jnp.arange(seq_len)[:, None] + jnp.arange(seq_len)[None, :]
@@ -215,7 +216,7 @@ class TestDifferentiableRNAFold:
 
         def loss_fn(pred):
             data = {"sequence": sequence}
-            result, _, _ = pred.apply(data, {}, None)
+            result = pred.apply(Element(data)).data
             return result["bp_probs"].sum()
 
         _, grads = nnx.value_and_grad(loss_fn)(predictor)
@@ -232,7 +233,7 @@ class TestDifferentiableRNAFold:
         @jax.jit
         def predict(seq):
             data = {"sequence": seq}
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
             return result["bp_probs"]
 
         # Should compile and run without errors
@@ -255,12 +256,12 @@ class TestDifferentiableRNAFold:
         # Low temperature = sharper probabilities
         config_low = RNAFoldConfig(temperature=0.1)
         pred_low = DifferentiableRNAFold(config_low, rngs=nnx.Rngs(42))
-        result_low, _, _ = pred_low.apply(data, {}, None)
+        result_low = pred_low.apply(Element(data)).data
 
         # High temperature = smoother probabilities
         config_high = RNAFoldConfig(temperature=5.0)
         pred_high = DifferentiableRNAFold(config_high, rngs=nnx.Rngs(42))
-        result_high, _, _ = pred_high.apply(data, {}, None)
+        result_high = pred_high.apply(Element(data)).data
 
         # Low temp should have more extreme values (closer to 0 or 1)
         bp_low = result_low["bp_probs"]
@@ -313,7 +314,7 @@ class TestEdgeCases:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
         assert result["bp_probs"].shape == (seq_len, seq_len)
 
     def test_longer_sequence(self):
@@ -328,7 +329,7 @@ class TestEdgeCases:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
         assert result["bp_probs"].shape == (seq_len, seq_len)
 
     def test_soft_one_hot_input(self):
@@ -344,7 +345,7 @@ class TestEdgeCases:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
         assert result["bp_probs"].shape == (seq_len, seq_len)
 
     def test_preserves_input_in_output(self):
@@ -359,7 +360,7 @@ class TestEdgeCases:
         )
         data = {"sequence": sequence, "other_key": "preserved"}
 
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         # Original sequence should be in output
         assert jnp.allclose(result["sequence"], sequence)
@@ -380,7 +381,7 @@ class TestEdgeCases:
         sequence = jax.nn.one_hot(seq_indices, num_classes=4)
 
         data = {"sequence": sequence}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         bp_probs = result["bp_probs"]
 

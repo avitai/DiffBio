@@ -27,6 +27,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -104,18 +105,15 @@ class LearnableOrthogonalProjection(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Project ``data["features"]`` onto the learnable orthonormal subspace.
 
         Args:
-            data: Dictionary containing ``"features"`` ``(n_samples, n_features)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"features"`` ``(n_samples,
+                n_features)``.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -123,6 +121,7 @@ class LearnableOrthogonalProjection(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` where ``output_data`` adds
             ``"projection"`` ``(n_samples, n_components)``.
         """
+        data = element.data
         del key, stats
         embedded = jnp.asarray(data["features"]) @ self.orthonormal_basis()
-        return {**data, "projection": embedded + self.projection_bias[...]}, state, metadata
+        return element.replace(data={**data, "projection": embedded + self.projection_bias[...]})

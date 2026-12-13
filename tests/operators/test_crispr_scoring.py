@@ -9,6 +9,7 @@ import jax.numpy as jnp
 import pytest
 from artifex.generative_models.core.base import MLP
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 class TestCRISPRScorerConfig:
@@ -23,7 +24,7 @@ class TestCRISPRScorerConfig:
         assert config.alphabet_size == 4
         assert config.hidden_channels == (64, 128, 256)
         assert config.fc_dims == (256, 128)
-        assert config.dropout_rate == 0.2
+        assert config.dropout_rate == 0.0
 
     def test_custom_config(self):
         """Test custom configuration values."""
@@ -34,6 +35,8 @@ class TestCRISPRScorerConfig:
             hidden_channels=(32, 64),
             fc_dims=(128, 64),
             dropout_rate=0.1,
+            stochastic=True,
+            stream_name="dropout",
         )
         assert config.guide_length == 30
         assert config.hidden_channels == (32, 64)
@@ -60,7 +63,7 @@ class TestCRISPRScorer:
             guide_length=23,
             hidden_channels=(32, 64),
             fc_dims=(64, 32),
-            dropout_rate=0.1,
+            dropout_rate=0.0,
         )
 
     @pytest.fixture
@@ -87,7 +90,7 @@ class TestCRISPRScorer:
 
     def test_output_shapes(self, scorer, sample_data, config):
         """Test output tensor shapes."""
-        result, _, _ = scorer.apply(sample_data, {}, None)
+        result = scorer.apply(Element(sample_data)).data
 
         n_guides = sample_data["guides"].shape[0]
 
@@ -106,7 +109,7 @@ class TestCRISPRScorer:
 
     def test_efficiency_scores_bounded(self, scorer, sample_data):
         """Test that efficiency scores are in [0, 1] range."""
-        result, _, _ = scorer.apply(sample_data, {}, None)
+        result = scorer.apply(Element(sample_data)).data
 
         scores = result["efficiency_scores"]
 
@@ -115,14 +118,14 @@ class TestCRISPRScorer:
 
     def test_output_finite(self, scorer, sample_data):
         """Test all outputs are finite."""
-        result, _, _ = scorer.apply(sample_data, {}, None)
+        result = scorer.apply(Element(sample_data)).data
 
         assert jnp.all(jnp.isfinite(result["efficiency_scores"]))
         assert jnp.all(jnp.isfinite(result["features"]))
 
     def test_preserves_input_data(self, scorer, sample_data):
         """Test that input data is preserved in output."""
-        result, _, _ = scorer.apply(sample_data, {}, None)
+        result = scorer.apply(Element(sample_data)).data
 
         assert "guides" in result
         assert jnp.array_equal(result["guides"], sample_data["guides"])
@@ -141,8 +144,8 @@ class TestCRISPRScorer:
 
         # Eval mode should be deterministic
         scorer.eval()
-        result1, _, _ = scorer.apply(data, {}, None)
-        result2, _, _ = scorer.apply(data, {}, None)
+        result1 = scorer.apply(Element(data)).data
+        result2 = scorer.apply(Element(data)).data
 
         assert jnp.allclose(result1["efficiency_scores"], result2["efficiency_scores"])
 
@@ -158,7 +161,7 @@ class TestCRISPRScorer:
             indices = jax.random.randint(key, (batch_size, config.guide_length), 0, 4)
             guides = jax.nn.one_hot(indices, 4)
 
-            result, _, _ = scorer.apply({"guides": guides}, {}, None)
+            result = scorer.apply(Element({"guides": guides})).data
 
             assert result["efficiency_scores"].shape == (batch_size,)
 
@@ -202,7 +205,7 @@ class TestCRISPRScorerDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return result["efficiency_scores"].mean()
 
         loss, grads = loss_fn(scorer)
@@ -220,7 +223,7 @@ class TestCRISPRScorerDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.mean((result["efficiency_scores"] - target_scores) ** 2)
 
         loss, grads = loss_fn(scorer)
@@ -233,7 +236,7 @@ class TestCRISPRScorerDifferentiability:
 
         @jax.jit
         def forward(model, data):
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return result["efficiency_scores"]
 
         result = forward(scorer, sample_data)
@@ -253,7 +256,7 @@ class TestCRISPRScorerFactory:
         indices = jax.random.randint(key, (10, 23), 0, 4)
         guides = jax.nn.one_hot(indices, 4)
 
-        result, _, _ = scorer.apply({"guides": guides}, {}, None)
+        result = scorer.apply(Element({"guides": guides})).data
 
         assert result["efficiency_scores"].shape == (10,)
 
@@ -271,6 +274,6 @@ class TestCRISPRScorerFactory:
         indices = jax.random.randint(key, (5, 30), 0, 4)
         guides = jax.nn.one_hot(indices, 4)
 
-        result, _, _ = scorer.apply({"guides": guides}, {}, None)
+        result = scorer.apply(Element({"guides": guides})).data
 
         assert result["efficiency_scores"].shape == (5,)

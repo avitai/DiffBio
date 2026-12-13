@@ -12,6 +12,7 @@ from diffbio.operators.normalization.learnable_projection import (
     LearnableProjection,
     LearnableProjectionConfig,
 )
+from datarax.core.element_batch import Element
 
 
 def _features(n_cells: int, n_genes: int, seed: int) -> jnp.ndarray:
@@ -35,7 +36,7 @@ def test_residual_init_equals_anchor_projection() -> None:
     anchor = np.random.default_rng(0).normal(size=(n_genes, k)).astype(np.float32)
     features = _features(20, n_genes, seed=1)
     operator = _operator(n_genes, k, init=anchor)
-    output, _, _ = operator.apply({"features": features}, {}, None)
+    output = operator.apply(Element({"features": features})).data
     # delta and bias are zero at init -> projection is exactly features @ anchor
     # (compared in JAX so the matmul precision matches the operator's).
     expected = features @ jnp.asarray(anchor)
@@ -53,7 +54,7 @@ def test_residual_delta_starts_zero() -> None:
 def test_apply_adds_projection_of_right_shape() -> None:
     features = _features(25, 40, seed=2)
     operator = _operator(40, 10)
-    output, _, _ = operator.apply({"features": features, "labels": jnp.arange(25)}, {}, None)
+    output = operator.apply(Element({"features": features, "labels": jnp.arange(25)})).data
     assert output["projection"].shape == (25, 10)
     assert "labels" in output
     assert bool(jnp.all(jnp.isfinite(output["projection"])))
@@ -70,7 +71,7 @@ def test_gradient_flows_to_projection_parameters() -> None:
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        output, _, _ = model.apply({"features": features}, {}, None)
+        output = model.apply(Element({"features": features})).data
         return jnp.sum(output["projection"] ** 2)
 
     grads = jax.grad(loss)(params)
@@ -93,7 +94,7 @@ def test_anchor_is_not_a_trainable_parameter() -> None:
 def test_random_init_projection_is_finite_and_nonzero() -> None:
     features = _features(20, 50, seed=4)
     operator = _operator(50, 10, seed=7)  # no init_loadings -> random projection
-    output, _, _ = operator.apply({"features": features}, {}, None)
+    output = operator.apply(Element({"features": features})).data
     assert output["projection"].shape == (20, 10)
     assert float(jnp.linalg.norm(output["projection"])) > 0.0
 
@@ -106,7 +107,7 @@ def test_apply_is_vmap_batchable() -> None:
     operator = _operator(30, 8)
 
     def one(matrix: jnp.ndarray) -> jnp.ndarray:
-        return operator.apply({"features": matrix}, {}, None)[0]["projection"]
+        return operator.apply(Element({"features": matrix})).data["projection"]
 
     out = jax.vmap(one)(batch)
     assert out.shape == (3, 15, 8)
@@ -118,7 +119,7 @@ def test_operator_is_nnx_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: LearnableProjection, matrix: jnp.ndarray) -> jnp.ndarray:
-        return module.apply({"features": matrix}, {}, None)[0]["projection"]
+        return module.apply(Element({"features": matrix})).data["projection"]
 
     assert run(operator, features).shape == (20, 6)
 

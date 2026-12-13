@@ -12,6 +12,7 @@ import pytest
 from flax import nnx
 
 from tests.fixtures.datarax_batching import assert_batched_training_differentiates
+from datarax.core.element_batch import Element
 
 
 class TestEnhancedVariantCallingPipelineConfig:
@@ -167,7 +168,7 @@ class TestEnhancedVariantCallingPipeline:
 
     def test_apply_full_pipeline(self, pipeline, sample_data):
         """Test full pipeline apply method."""
-        result, state, metadata = pipeline.apply(sample_data, {}, None, jax.random.key(0))
+        result = pipeline.apply(Element(sample_data), jax.random.key(0)).data
 
         # Check output keys
         assert "pileup" in result
@@ -201,7 +202,7 @@ class TestEnhancedVariantCallingPipeline:
         )
         pipeline = EnhancedVariantCallingPipeline(config, rngs=rngs)
 
-        result, _, _ = pipeline.apply(sample_data, {}, None, jax.random.key(0))
+        result = pipeline.apply(Element(sample_data), jax.random.key(0)).data
 
         # Should still have core outputs
         assert "pileup" in result
@@ -211,7 +212,7 @@ class TestEnhancedVariantCallingPipeline:
 
     def test_probabilities_valid(self, pipeline, sample_data):
         """Test that probabilities are valid."""
-        result, _, _ = pipeline.apply(sample_data, {}, None, jax.random.key(0))
+        result = pipeline.apply(Element(sample_data), jax.random.key(0)).data
 
         probs = result["probabilities"]
 
@@ -224,14 +225,14 @@ class TestEnhancedVariantCallingPipeline:
 
     def test_output_finite(self, pipeline, sample_data):
         """Test that all outputs are finite."""
-        result, _, _ = pipeline.apply(sample_data, {}, None, jax.random.key(0))
+        result = pipeline.apply(Element(sample_data), jax.random.key(0)).data
 
         for key in ["pileup", "logits", "probabilities", "quality_scores"]:
             assert jnp.all(jnp.isfinite(result[key])), f"{key} contains non-finite values"
 
     def test_preserves_original_data(self, pipeline, sample_data):
         """Test that original data is preserved in output."""
-        result, _, _ = pipeline.apply(sample_data, {}, None, jax.random.key(0))
+        result = pipeline.apply(Element(sample_data), jax.random.key(0)).data
 
         assert "reads" in result
         assert "positions" in result
@@ -272,7 +273,7 @@ class TestEnhancedVariantCallingDifferentiability:
                 "positions": positions,
                 "quality": quality,
             }
-            result, _, _ = pipe.apply(data, {}, None, jax.random.key(0))
+            result = pipe.apply(Element(data), jax.random.key(0)).data
             return result["probabilities"].sum()
 
         num_reads = 10
@@ -306,7 +307,7 @@ class TestEnhancedVariantCallingDifferentiability:
                 "positions": positions,
                 "quality": quality,
             }
-            result, _, _ = pipeline.apply(data, {}, None, jax.random.key(0))
+            result = pipeline.apply(Element(data), jax.random.key(0)).data
             return result["probabilities"].sum()
 
         num_reads = 10
@@ -359,7 +360,7 @@ class TestEnhancedVariantCallingJITCompatibility:
                 "positions": positions,
                 "quality": quality,
             }
-            result, _, _ = pipeline.apply(data, {}, None, jax.random.key(0))
+            result = pipeline.apply(Element(data), jax.random.key(0)).data
             return result["probabilities"]
 
         num_reads = 10

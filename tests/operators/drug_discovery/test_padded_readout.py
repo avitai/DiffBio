@@ -29,6 +29,7 @@ from diffbio.operators.drug_discovery import (
     batch_smiles_to_graphs,
     smiles_to_graph,
 )
+from datarax.core.element_batch import Element
 
 GRAPH_KEYS = ("node_features", "adjacency", "edge_features")
 
@@ -61,7 +62,7 @@ def _maccs() -> nnx.Module:
 
 
 def _fingerprint(operator: nnx.Module, graph: dict[str, Any]) -> np.ndarray:
-    result, _, _ = operator.apply(graph, {}, None)
+    result = operator.apply(Element(graph)).data
     return np.asarray(result["fingerprint"])
 
 

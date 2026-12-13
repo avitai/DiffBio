@@ -66,8 +66,8 @@ def wrap_probabilistic(
         ProbabilisticOperatorConfig,
     )
 
-    config = ProbabilisticOperatorConfig(operator=operator, probability=probability)
-    return ProbabilisticOperator(config, rngs=rngs)
+    config = ProbabilisticOperatorConfig(probability=probability)
+    return ProbabilisticOperator(config, operator=operator, rngs=rngs)
 
 
 __all__ = [

@@ -26,6 +26,7 @@ from diffbio.operators.epigenomics.peak_calling import (
     DifferentiablePeakCaller,
     PeakCallerConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # ------------------------------------------------------------------
@@ -108,7 +109,7 @@ def _test_peak_caller(
     peak_caller = DifferentiablePeakCaller(config, rngs=rngs)
 
     data = {"coverage": coverage}
-    result, _, _ = peak_caller.apply(data, {}, None)
+    result = peak_caller.apply(Element(data)).data
 
     length = coverage.shape[0]
     shape_ok = (
@@ -150,7 +151,7 @@ def _test_fno_peak_caller(
     fno_caller = FNOPeakCaller(config, rngs=rngs, name="fno_peak")
 
     data = {"coverage": coverage}
-    result, _, _ = fno_caller.apply(data, {}, None)
+    result = fno_caller.apply(Element(data)).data
 
     length = coverage.shape[0]
     shape_ok = result["peak_scores"].shape == (length,) and result["peak_probabilities"].shape == (
@@ -191,7 +192,7 @@ def _test_chromatin_state(
     annotator = ChromatinStateAnnotator(config, rngs=rngs)
 
     data = {"histone_marks": histone_marks}
-    result, _, _ = annotator.apply(data, {}, None)
+    result = annotator.apply(Element(data)).data
 
     # Posteriors should sum to 1 along the state axis
     posteriors = result["state_posteriors"]

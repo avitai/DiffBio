@@ -17,6 +17,7 @@ from diffbio.operators.singlecell.doublet_detection import (
     SoloDetectorConfig,
     generate_synthetic_doublets,
 )
+from datarax.core.element_batch import Element
 
 
 class TestDoubletScorerConfig:
@@ -75,7 +76,7 @@ class TestDifferentiableDoubletScorer:
         op = DifferentiableDoubletScorer(default_config, rngs=rngs)
         rng_key = jax.random.key(99)
         key = rng_key
-        result, state, metadata = op.apply(count_data, {}, None, key=key)
+        result = op.apply(Element(count_data), key=key).data
 
         assert "doublet_scores" in result
         assert "predicted_doublets" in result
@@ -92,7 +93,7 @@ class TestDifferentiableDoubletScorer:
         n_cells = count_data["counts"].shape[0]
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply(count_data, {}, None, key=key)
+        result = op.apply(Element(count_data), key=key).data
 
         assert result["doublet_scores"].shape == (n_cells,)
         assert result["predicted_doublets"].shape == (n_cells,)
@@ -107,7 +108,7 @@ class TestDifferentiableDoubletScorer:
         op = DifferentiableDoubletScorer(default_config, rngs=rngs)
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply(count_data, {}, None, key=key)
+        result = op.apply(Element(count_data), key=key).data
 
         scores = result["doublet_scores"]
         assert jnp.all(scores >= 0.0)
@@ -122,7 +123,7 @@ class TestDifferentiableDoubletScorer:
         op = DifferentiableDoubletScorer(default_config, rngs=rngs)
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply(count_data, {}, None, key=key)
+        result = op.apply(Element(count_data), key=key).data
 
         assert jnp.isfinite(result["doublet_scores"]).all()
         assert jnp.isfinite(result["predicted_doublets"]).all()
@@ -157,7 +158,7 @@ class TestDifferentiableDoubletScorer:
         op = DifferentiableDoubletScorer(config, rngs=rngs)
         rng_key = jax.random.key(42)
         key = rng_key
-        result, _, _ = op.apply({"counts": counts}, {}, None, key=key)
+        result = op.apply(Element({"counts": counts}), key=key).data
 
         scores = result["doublet_scores"]
         singlet_scores = scores[:n_singlets]
@@ -196,8 +197,8 @@ class TestDifferentiableDoubletScorer:
         rp_low = rng_key
         rp_high = rng_key
 
-        result_low, _, _ = op_low.apply(data, {}, None, key=rp_low)
-        result_high, _, _ = op_high.apply(data, {}, None, key=rp_high)
+        result_low = op_low.apply(Element(data), key=rp_low).data
+        result_high = op_high.apply(Element(data), key=rp_high).data
 
         assert jnp.mean(result_high["doublet_scores"]) > jnp.mean(result_low["doublet_scores"])
 
@@ -253,7 +254,7 @@ class TestGradientFlow:
         key = rng_key
 
         def loss_fn(c: jax.Array) -> jax.Array:
-            result, _, _ = op.apply({"counts": c}, {}, None, key=key)
+            result = op.apply(Element({"counts": c}), key=key).data
             return jnp.sum(result["doublet_scores"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -271,7 +272,7 @@ class TestGradientFlow:
         key = rng_key
 
         def loss_fn(c: jax.Array) -> jax.Array:
-            result, _, _ = op.apply({"counts": c}, {}, None, key=key)
+            result = op.apply(Element({"counts": c}), key=key).data
             return jnp.sum(result["doublet_scores"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -304,9 +305,10 @@ class TestJITCompatibility:
             d: dict[str, jax.Array],
             rp: jax.Array,
         ) -> tuple:
-            return op.apply(d, {}, None, key=rp)
+            return op.apply(Element(d), key=rp)
 
-        result, _, _ = jit_apply({"counts": counts}, key)
+        result = (jit_apply({"counts": counts}, key)).data
+
         assert jnp.isfinite(result["doublet_scores"]).all()
 
     def test_jit_gradient(self, rngs: nnx.Rngs, config: DoubletScorerConfig) -> None:
@@ -321,7 +323,7 @@ class TestJITCompatibility:
         @jax.jit
         def grad_fn(c: jax.Array) -> jax.Array:
             def loss(x: jax.Array) -> jax.Array:
-                result, _, _ = op.apply({"counts": x}, {}, None, key=key)
+                result = op.apply(Element({"counts": x}), key=key).data
                 return jnp.sum(result["doublet_scores"])
 
             return jax.grad(loss)(c)
@@ -346,7 +348,7 @@ class TestEdgeCases:
 
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply({"counts": counts}, {}, None, key=key)
+        result = op.apply(Element({"counts": counts}), key=key).data
 
         assert result["doublet_scores"].shape == (10,)
         assert jnp.isfinite(result["doublet_scores"]).all()
@@ -364,7 +366,7 @@ class TestEdgeCases:
         op = DifferentiableDoubletScorer(config, rngs=rngs)
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply({"counts": counts}, {}, None, key=key)
+        result = op.apply(Element({"counts": counts}), key=key).data
 
         scores = result["doublet_scores"]
         # All identical cells -> scores should have very low variance
@@ -432,7 +434,7 @@ class TestDifferentiableSoloDetector:
         op = DifferentiableSoloDetector(solo_config, rngs=rngs)
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply(solo_count_data, {}, None, key=key)
+        result = op.apply(Element(solo_count_data), key=key).data
 
         assert "doublet_probabilities" in result
         assert "doublet_labels" in result
@@ -450,7 +452,7 @@ class TestDifferentiableSoloDetector:
         n_cells = solo_count_data["counts"].shape[0]
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply(solo_count_data, {}, None, key=key)
+        result = op.apply(Element(solo_count_data), key=key).data
 
         assert result["doublet_probabilities"].shape == (n_cells,)
         assert result["doublet_labels"].shape == (n_cells,)
@@ -466,7 +468,7 @@ class TestDifferentiableSoloDetector:
         op = DifferentiableSoloDetector(solo_config, rngs=rngs)
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply(solo_count_data, {}, None, key=key)
+        result = op.apply(Element(solo_count_data), key=key).data
 
         probs = result["doublet_probabilities"]
         assert jnp.all(probs >= 0.0)
@@ -482,7 +484,7 @@ class TestDifferentiableSoloDetector:
         op = DifferentiableSoloDetector(solo_config, rngs=rngs)
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply(solo_count_data, {}, None, key=key)
+        result = op.apply(Element(solo_count_data), key=key).data
 
         labels = result["doublet_labels"]
         # Labels should be soft-thresholded but still in {0, 1} range
@@ -512,7 +514,7 @@ class TestSoloGradientFlow:
         key = rng_key
 
         def loss_fn(c: jax.Array) -> jax.Array:
-            result, _, _ = op.apply({"counts": c}, {}, None, key=key)
+            result = op.apply(Element({"counts": c}), key=key).data
             return jnp.sum(result["doublet_probabilities"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -532,7 +534,7 @@ class TestSoloGradientFlow:
         key = rng_key
 
         def loss_fn(model: DifferentiableSoloDetector) -> jax.Array:
-            result, _, _ = model.apply({"counts": counts}, {}, None, key=key)
+            result = model.apply(Element({"counts": counts}), key=key).data
             return jnp.sum(result["doublet_probabilities"])
 
         grads = nnx.grad(loss_fn)(op)
@@ -572,9 +574,10 @@ class TestSoloJIT:
             d: dict[str, jax.Array],
             rp: jax.Array,
         ) -> tuple:
-            return model.apply(d, {}, None, key=rp)
+            return model.apply(Element(d), key=rp)
 
-        result, _, _ = jit_apply(op, {"counts": counts}, key)
+        result = (jit_apply(op, {"counts": counts}, key)).data
+
         assert jnp.isfinite(result["doublet_probabilities"]).all()
 
     def test_jit_gradient(self, rngs: nnx.Rngs, solo_config: SoloDetectorConfig) -> None:
@@ -589,7 +592,7 @@ class TestSoloJIT:
         @jax.jit
         def grad_fn(c: jax.Array) -> jax.Array:
             def loss(x: jax.Array) -> jax.Array:
-                result, _, _ = op.apply({"counts": x}, {}, None, key=key)
+                result = op.apply(Element({"counts": x}), key=key).data
                 return jnp.sum(result["doublet_probabilities"])
 
             return jax.grad(loss)(c)
@@ -615,7 +618,7 @@ class TestSoloEdgeCases:
 
         rng_key = jax.random.key(99)
         key = rng_key
-        result, _, _ = op.apply({"counts": counts}, {}, None, key=key)
+        result = op.apply(Element({"counts": counts}), key=key).data
 
         assert result["doublet_probabilities"].shape == (10,)
         assert result["latent"].shape == (10, 3)
@@ -701,9 +704,9 @@ class TestSoloRandomnessBelongsToTheRecord:
         counts = jnp.abs(jax.random.normal(jax.random.key(0), (N_CELLS_SOLO, N_GENES_SOLO))) + 0.1
         count_before = int(op.rngs.sample.count[...])
 
-        first, _, _ = op.apply({"counts": counts}, {}, None, key=jax.random.key(7))
-        again, _, _ = op.apply({"counts": counts}, {}, None, key=jax.random.key(7))
-        other, _, _ = op.apply({"counts": counts}, {}, None, key=jax.random.key(8))
+        first = op.apply(Element({"counts": counts}), key=jax.random.key(7)).data
+        again = op.apply(Element({"counts": counts}), key=jax.random.key(7)).data
+        other = op.apply(Element({"counts": counts}), key=jax.random.key(8)).data
 
         assert jnp.array_equal(first["doublet_probabilities"], again["doublet_probabilities"])
         assert not jnp.array_equal(first["doublet_probabilities"], other["doublet_probabilities"])
