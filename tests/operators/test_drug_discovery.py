@@ -8,6 +8,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 # =============================================================================
@@ -282,7 +283,7 @@ class TestMolecularPropertyPredictor:
             "node_mask": jnp.ones(molecular_graph["num_nodes"]),
         }
 
-        result, state, meta = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         assert "predictions" in result
         assert result["predictions"].shape == (1,)  # single task
@@ -309,7 +310,7 @@ class TestMolecularPropertyPredictor:
             "node_mask": jnp.ones(molecular_graph["num_nodes"]),
         }
 
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         assert result["predictions"].shape == (num_tasks,)
 
@@ -331,7 +332,7 @@ class TestMolecularPropertyPredictor:
         }
 
         def loss_fn(predictor, data):
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
             return result["predictions"].sum()
 
         # Use nnx.grad for proper NNX module handling (filters to Param only)
@@ -357,7 +358,7 @@ class TestMolecularPropertyPredictor:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return result["predictions"].sum()
 
         _, grads = loss_fn(predictor)
@@ -385,7 +386,7 @@ class TestMolecularPropertyPredictor:
 
         @jax.jit
         def predict(predictor, data):
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
             return result["predictions"]
 
         # Should not raise
@@ -410,7 +411,7 @@ class TestMolecularPropertyPredictor:
             "extra_key": "should_be_preserved",
         }
 
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
         assert result["extra_key"] == "should_be_preserved"
 
 
@@ -460,7 +461,7 @@ class TestDifferentiableMolecularFingerprint:
             "node_mask": jnp.ones(molecular_graph["num_nodes"]),
         }
 
-        result, _, _ = fp_op.apply(data, {}, None)
+        result = fp_op.apply(Element(data)).data
 
         assert "fingerprint" in result
         assert result["fingerprint"].shape == (fp_dim,)
@@ -481,7 +482,7 @@ class TestDifferentiableMolecularFingerprint:
             "node_mask": jnp.ones(molecular_graph["num_nodes"]),
         }
 
-        result, _, _ = fp_op.apply(data, {}, None)
+        result = fp_op.apply(Element(data)).data
 
         # L2 norm should be approximately 1
         norm = jnp.linalg.norm(result["fingerprint"])
@@ -504,7 +505,7 @@ class TestDifferentiableMolecularFingerprint:
         }
 
         def loss_fn(fp_op, data):
-            result, _, _ = fp_op.apply(data, {}, None)
+            result = fp_op.apply(Element(data)).data
             return result["fingerprint"].sum()
 
         # Use nnx.grad for proper NNX module handling (filters to Param only)
@@ -529,7 +530,7 @@ class TestDifferentiableMolecularFingerprint:
 
         @jax.jit
         def compute(fp_op, data):
-            result, _, _ = fp_op.apply(data, {}, None)
+            result = fp_op.apply(Element(data)).data
             return result["fingerprint"]
 
         fingerprint = compute(fp_op, data)
@@ -564,8 +565,8 @@ class TestDifferentiableMolecularFingerprint:
             "node_mask": jnp.ones(graph2["num_nodes"]),
         }
 
-        result1, _, _ = fp_op.apply(data1, {}, None)
-        result2, _, _ = fp_op.apply(data2, {}, None)
+        result1 = fp_op.apply(Element(data1)).data
+        result2 = fp_op.apply(Element(data2)).data
 
         # Fingerprints should be different
         assert not jnp.allclose(result1["fingerprint"], result2["fingerprint"])
@@ -614,7 +615,7 @@ class TestMolecularSimilarityOperator:
         fp2 = jax.random.uniform(jax.random.PRNGKey(1), (128,))
 
         data = {"fingerprint_a": fp1, "fingerprint_b": fp2}
-        result, _, _ = sim_op.apply(data, {}, None)
+        result = sim_op.apply(Element(data)).data
 
         assert "similarity" in result
         assert 0.0 <= result["similarity"] <= 1.0
@@ -634,7 +635,7 @@ class TestMolecularSimilarityOperator:
         fp2 = jax.random.uniform(jax.random.PRNGKey(1), (128,))
 
         data = {"fingerprint_a": fp1, "fingerprint_b": fp2}
-        result, _, _ = sim_op.apply(data, {}, None)
+        result = sim_op.apply(Element(data)).data
 
         assert -1.0 <= result["similarity"] <= 1.0
 
@@ -651,7 +652,7 @@ class TestMolecularSimilarityOperator:
         fp = jax.random.uniform(jax.random.PRNGKey(0), (128,))
 
         data = {"fingerprint_a": fp, "fingerprint_b": fp}
-        result, _, _ = sim_op.apply(data, {}, None)
+        result = sim_op.apply(Element(data)).data
 
         assert jnp.isclose(result["similarity"], 1.0, atol=1e-5)
 
@@ -667,7 +668,7 @@ class TestMolecularSimilarityOperator:
 
         def loss_fn(fp1, fp2):
             data = {"fingerprint_a": fp1, "fingerprint_b": fp2}
-            result, _, _ = sim_op.apply(data, {}, None)
+            result = sim_op.apply(Element(data)).data
             return result["similarity"]
 
         fp1 = jax.random.uniform(jax.random.PRNGKey(0), (128,))
@@ -693,8 +694,8 @@ class TestMolecularSimilarityOperator:
         data_ab = {"fingerprint_a": fp1, "fingerprint_b": fp2}
         data_ba = {"fingerprint_a": fp2, "fingerprint_b": fp1}
 
-        result_ab, _, _ = sim_op.apply(data_ab, {}, None)
-        result_ba, _, _ = sim_op.apply(data_ba, {}, None)
+        result_ab = sim_op.apply(Element(data_ab)).data
+        result_ba = sim_op.apply(Element(data_ba)).data
 
         assert jnp.isclose(result_ab["similarity"], result_ba["similarity"])
 
@@ -806,7 +807,7 @@ class TestEdgeCases:
         }
 
         # Should handle missing edge features gracefully
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
         assert "predictions" in result
 
 
@@ -843,7 +844,7 @@ class TestIntegration:
                 "node_mask": jnp.ones(graph["num_nodes"]),
             }
 
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
 
             assert jnp.all(jnp.isfinite(result["predictions"]))
 
@@ -882,15 +883,15 @@ class TestIntegration:
             "node_mask": jnp.ones(graph2["num_nodes"]),
         }
 
-        result1, _, _ = fp_op.apply(data1, {}, None)
-        result2, _, _ = fp_op.apply(data2, {}, None)
+        result1 = fp_op.apply(Element(data1)).data
+        result2 = fp_op.apply(Element(data2)).data
 
         # Compute similarity
         sim_data = {
             "fingerprint_a": result1["fingerprint"],
             "fingerprint_b": result2["fingerprint"],
         }
-        sim_result, _, _ = sim_op.apply(sim_data, {}, None)
+        sim_result = sim_op.apply(Element(sim_data)).data
 
         assert "similarity" in sim_result
         assert jnp.isfinite(sim_result["similarity"])
@@ -918,7 +919,7 @@ class TestIntegration:
                 "adjacency": graph["adjacency"],
                 "node_mask": jnp.ones(graph["num_nodes"]),
             }
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
             return jnp.mean((result["predictions"] - target) ** 2)
 
         target = jnp.array([0.5])
@@ -994,7 +995,7 @@ class TestCircularFingerprintOperator:
             **molecular_graph,
             "node_mask": jnp.ones(molecular_graph["num_nodes"]),
         }
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assert "fingerprint" in result
         assert result["fingerprint"].shape == (n_bits,)
@@ -1014,7 +1015,7 @@ class TestCircularFingerprintOperator:
                 **molecular_graph,
                 "node_mask": jnp.ones(molecular_graph["num_nodes"]),
             }
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["fingerprint"].sum()
 
         grads = nnx.grad(loss_fn)(op)
@@ -1037,7 +1038,7 @@ class TestCircularFingerprintOperator:
 
         @jax.jit
         def compute(op, data):
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["fingerprint"]
 
         fingerprint = compute(op, data)
@@ -1073,8 +1074,8 @@ class TestCircularFingerprintOperator:
             "node_mask": jnp.ones(graph2["num_nodes"]),
         }
 
-        result1, _, _ = op.apply(data1, {}, None)
-        result2, _, _ = op.apply(data2, {}, None)
+        result1 = op.apply(Element(data1)).data
+        result2 = op.apply(Element(data2)).data
 
         # Fingerprints should be different
         assert not jnp.allclose(result1["fingerprint"], result2["fingerprint"])
@@ -1093,7 +1094,7 @@ class TestCircularFingerprintOperator:
             **molecular_graph,
             "node_mask": jnp.ones(molecular_graph["num_nodes"]),
         }
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         fp = result["fingerprint"]
         # Fingerprint should be in valid range
@@ -1114,7 +1115,7 @@ class TestCircularFingerprintOperator:
 
         # Must provide SMILES for RDKit mode
         data = {"smiles": "CCO"}  # Ethanol
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assert "fingerprint" in result
         assert result["fingerprint"].shape == (config.n_bits,)

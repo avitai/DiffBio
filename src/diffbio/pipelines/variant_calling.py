@@ -16,7 +16,7 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
-from datarax.typing import Batch
+from datarax.core.element_batch import Batch
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jaxtyping import Array, Float
@@ -36,6 +36,7 @@ from diffbio.operators.variant import (
     VariantClassifier,
     VariantClassifierConfig,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,7 @@ class VariantCallingPipeline(OperatorModule):
         pipeline.eval_mode()  # Disable dropout for inference
         # Process a batch of samples
         result_batch = pipeline(input_batch)
-        probs = result_batch.data.get_value()["probabilities"]
+        probs = result_batch.data["probabilities"]
         ```
     """
 
@@ -182,28 +183,25 @@ class VariantCallingPipeline(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Array],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Array], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Apply the full variant calling pipeline to a single sample.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - reads: Float[Array, "num_reads read_length 4"]
                 - positions: Int[Array, "num_reads"]
                 - quality: Float[Array, "num_reads read_length"]
-            state: Element state (passed through)
-            metadata: Element metadata (passed through)
             key: Unused.
             stats: Optional statistics dict
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains
+            Transformed Element where output_data contains
             all input keys plus pileup, logits, and probabilities.
         """
+        data = element.data
         reads = data["reads"]
         positions = data["positions"]
         quality = data["quality"]
@@ -218,7 +216,7 @@ class VariantCallingPipeline(OperatorModule):
             "positions": positions,
             "quality": filtered_quality,
         }
-        pileup_result, _, _ = self.pileup.apply(pileup_data, {}, None)
+        pileup_result = self.pileup.apply(Element(pileup_data)).data
         pileup = pileup_result["pileup"]  # Shape: (reference_length, 4)
 
         # Extract coverage and quality for CNN (if available)
@@ -244,7 +242,7 @@ class VariantCallingPipeline(OperatorModule):
         if mean_quality is not None:
             output_data["mean_quality"] = mean_quality
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)
 
     def _classify_positions(
         self,
@@ -367,8 +365,8 @@ class VariantCallingPipeline(OperatorModule):
                 - variant_positions: List of (batch_idx, position) tuples
         """
         # Process batch
-        result_batch = self.apply_batch(batch)
-        result_data = result_batch.data.get_value()
+        result_batch = self(batch)
+        result_data = result_batch.data
 
         probabilities = result_data["probabilities"]
         predictions = jnp.argmax(probabilities, axis=-1)

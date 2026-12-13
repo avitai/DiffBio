@@ -15,6 +15,7 @@ from diffbio.operators.variant import (
     VariantClassifier,
     VariantClassifierConfig,
 )
+from datarax.core.element_batch import Element
 
 
 def generate_random_reads(key: jax.Array, num_reads: int, read_length: int) -> jax.Array:
@@ -260,7 +261,12 @@ class TestVariantClassifierConfig:
     def test_custom_values(self):
         """Test custom configuration values."""
         config = VariantClassifierConfig(
-            num_classes=5, hidden_dim=128, num_layers=4, dropout_rate=0.2
+            num_classes=5,
+            hidden_dim=128,
+            num_layers=4,
+            dropout_rate=0.2,
+            stochastic=True,
+            stream_name="dropout",
         )
         assert config.num_classes == 5
         assert config.hidden_dim == 128
@@ -520,7 +526,7 @@ class TestEnhancedPileup:
         quality = generate_random_quality_scores(keys[2], num_reads, read_length)
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         assert "coverage" in result
         assert result["coverage"].shape == (config.reference_length, 1)
@@ -548,7 +554,7 @@ class TestEnhancedPileup:
         quality = generate_random_quality_scores(keys[2], num_reads, read_length)
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         assert "mean_quality" in result
         assert result["mean_quality"].shape == (config.reference_length, 1)
@@ -581,7 +587,7 @@ class TestEnhancedPileup:
         quality = generate_random_quality_scores(keys[2], num_reads, read_length)
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         pileup_data = result["pileup"]
         # Without softmax, values don't need to sum to 1
@@ -607,7 +613,7 @@ class TestEnhancedPileup:
         quality = jnp.full((num_reads, read_length), 30.0)  # Uniform quality
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result, _, _ = pileup.apply(data, {}, None)
+        result = pileup.apply(Element(data)).data
 
         coverage = result["coverage"].squeeze()
 

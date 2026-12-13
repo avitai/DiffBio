@@ -26,6 +26,7 @@ from datarax.core.operator import OperatorModule
 from flax import nnx
 
 from diffbio.operators.metabolomics.soft_centroiding import mz_grid
+from datarax.core.element_batch import Element
 
 _DEFAULT_ISOTOPE_SPACING = 1.00235
 _DEFAULT_DECAY = 0.6
@@ -134,18 +135,15 @@ class SoftIsotopeEnvelope(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Deisotope ``data["intensity"]`` and add charge scores, charge, and the signal.
 
         Args:
-            data: Dictionary containing ``"intensity"`` ``(n_points,)`` for one spectrum.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"intensity"``
+                ``(n_points,)`` for one spectrum.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -154,6 +152,7 @@ class SoftIsotopeEnvelope(OperatorModule):
             ``"charge_scores"`` ``(n_charges, n_points)``, ``"charge"`` (expected charge per
             position), and ``"deisotoped"`` (the soft-max-over-charges monoisotopic signal).
         """
+        data = element.data
         del key, stats
         config: SoftIsotopeEnvelopeConfig = self.config
         decay = jax.nn.sigmoid(self.raw_decay[...])
@@ -171,4 +170,4 @@ class SoftIsotopeEnvelope(OperatorModule):
             "charge": charge,
             "deisotoped": deisotoped,
         }
-        return output_data, state, metadata
+        return element.replace(data=output_data)

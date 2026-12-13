@@ -36,6 +36,7 @@ from diffbio.operators.alignment.soft_msa import (
     SoftProgressiveMSAConfig,
 )
 from diffbio.sources.balifam import BalifamConfig, BalifamSource
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -187,7 +188,7 @@ class MSABenchmark(DiffBioBenchmark):
                 data: dict[str, jax.Array],
             ) -> jax.Array:
                 def _loss(m: SoftProgressiveMSA) -> jax.Array:
-                    res, _, _ = m.apply(data, {}, None)
+                    res = m.apply(Element(data)).data
                     # Maximise alignment score (negate for minimisation)
                     return -jnp.mean(res["alignment_scores"])
 
@@ -229,7 +230,7 @@ class MSABenchmark(DiffBioBenchmark):
             encoded = jnp.stack([onehot_encode_sequence(seq, padded_len, 20) for seq in raw_seqs])
 
             input_data = {"sequences": encoded}
-            result_data, _, _ = operator.apply(input_data, {}, None)
+            result_data = operator.apply(Element(input_data)).data
 
             aligned = result_data["aligned_sequences"]
             predicted = _decode_alignment(aligned, seq_lengths, names)
@@ -263,7 +264,7 @@ class MSABenchmark(DiffBioBenchmark):
         sample_input = {"sequences": sample_encoded}
 
         def loss_fn(model: SoftProgressiveMSA, d: dict[str, Any]) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["aligned_sequences"])
 
         quality = {
@@ -277,7 +278,7 @@ class MSABenchmark(DiffBioBenchmark):
             "input_data": sample_input,
             "loss_fn": loss_fn,
             "n_items": len(sample_seqs),
-            "iterate_fn": lambda: operator.apply(sample_input, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(sample_input)),
             "baselines": MSA_BASELINES,
             "dataset_info": {
                 "name": "balifam100",

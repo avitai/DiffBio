@@ -33,8 +33,9 @@ import numpy as np
 from flax import nnx
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
-from datarax.sources import eager_get_batch, eager_iter, eager_reset
+from datarax.core.data_source import DataSourceModule, RecordIdentity
+from datarax.core.index_words import low_words
+from datarax.sources import resolve_wrapped_indices
 
 from diffbio.sources._anndata_shared import (
     build_anndata_data,
@@ -118,6 +119,11 @@ class AnnDataSource(DataSourceModule):
     """
 
     # Annotate data storage for Flax NNX (prevents parameter tracking)
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
+
     data: dict[str, Any] = nnx.data()
 
     def __init__(
@@ -200,20 +206,26 @@ class AnnDataSource(DataSourceModule):
             },
         )
 
+    def _epoch_key(self, epoch: int) -> jax.Array | None:
+        """Build the epoch shuffle key when shuffling is enabled."""
+        if not self.shuffle:
+            return None
+        return jax.random.fold_in(jax.random.key(self._seed), epoch)
+
     def _iter_with_builder(
         self,
         build_element: Callable[[dict[str, Any], int], dict[str, Any]],
     ) -> Iterator[dict[str, Any]]:
         """Iterate using the standard eager-source bookkeeping state."""
-        return eager_iter(
-            self.data,
-            self.length,
-            self.index,
-            self.epoch,
-            self.shuffle,
-            self._seed,
-            build_element,
-        )
+        self.index.set_value(0)
+        epoch = int(self.epoch.get_value()) + 1
+        self.epoch.set_value(epoch)
+        if self.length == 0:
+            return
+        words = resolve_wrapped_indices(0, self.length, self.length, self._epoch_key(epoch))
+        order = np.asarray(low_words(words, self.length), dtype=np.int64)
+        for idx in order:
+            yield build_element(self.data, int(idx))
 
     def _get_batch_with_gather(
         self,
@@ -222,17 +234,24 @@ class AnnDataSource(DataSourceModule):
         gather_fn: Callable[[dict[str, Any], Any], dict[str, Any]],
     ) -> dict[str, Any]:
         """Collect a batch using the standard eager-source bookkeeping state."""
-        return eager_get_batch(
-            self.data,
-            self.length,
-            self.index,
-            self.epoch,
-            self.shuffle,
-            self._seed,
-            batch_size,
-            key,
-            gather_fn,
-        )
+        if key is not None:
+            size = min(batch_size, self.length) if self.shuffle else batch_size
+            words = resolve_wrapped_indices(0, size, self.length, key if self.shuffle else None)
+            indices = low_words(words, self.length)
+            return gather_fn(self.data, indices)
+
+        start = int(self.index.get_value())
+        end = min(start + batch_size, self.length)
+        epoch = int(self.epoch.get_value())
+        size = max(end - start, 0)
+        words = resolve_wrapped_indices(start, size, self.length, self._epoch_key(epoch))
+        indices = low_words(words, self.length)
+
+        self.index.set_value(end % self.length if self.length > 0 else 0)
+        if end >= self.length:
+            self.epoch.set_value(epoch + 1)
+
+        return gather_fn(self.data, indices)
 
     # =================================================================
     # DataSourceModule protocol: __len__, __iter__, __next__, __getitem__
@@ -317,7 +336,8 @@ class AnnDataSource(DataSourceModule):
             seed: Unused (uses config seed).
         """
         del seed
-        eager_reset(self.index, self.epoch)
+        self.index.set_value(0)
+        self.epoch.set_value(0)
 
     def set_shuffle(self, shuffle: bool) -> None:
         """Enable or disable shuffling.

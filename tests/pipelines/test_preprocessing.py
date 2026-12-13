@@ -14,6 +14,7 @@ from diffbio.pipelines.preprocessing import (
     PreprocessingPipelineConfig,
     create_preprocessing_pipeline,
 )
+from datarax.core.element_batch import Element
 
 
 class TestPreprocessingPipelineConfig:
@@ -82,7 +83,7 @@ class TestPreprocessingPipeline:
 
     def test_apply_output_structure(self, pipeline, sample_data):
         """Test that apply returns expected output structure."""
-        result, state, metadata = pipeline.apply(sample_data, {}, None)
+        result = pipeline.apply(Element(sample_data)).data
 
         # Should have original keys
         assert "reads" in result
@@ -95,7 +96,7 @@ class TestPreprocessingPipeline:
 
     def test_apply_output_shapes(self, pipeline, sample_data):
         """Test output shapes match input shapes."""
-        result, _, _ = pipeline.apply(sample_data, {}, None)
+        result = pipeline.apply(Element(sample_data)).data
 
         assert result["preprocessed_reads"].shape == sample_data["reads"].shape
         assert result["preprocessed_quality"].shape == sample_data["quality"].shape
@@ -103,7 +104,7 @@ class TestPreprocessingPipeline:
 
     def test_apply_output_finite(self, pipeline, sample_data):
         """Test that outputs are finite."""
-        result, _, _ = pipeline.apply(sample_data, {}, None)
+        result = pipeline.apply(Element(sample_data)).data
 
         assert jnp.isfinite(result["preprocessed_reads"]).all()
         assert jnp.isfinite(result["preprocessed_quality"]).all()
@@ -111,7 +112,7 @@ class TestPreprocessingPipeline:
 
     def test_read_weights_positive(self, pipeline, sample_data):
         """Test that read weights are positive."""
-        result, _, _ = pipeline.apply(sample_data, {}, None)
+        result = pipeline.apply(Element(sample_data)).data
 
         assert (result["read_weights"] >= 0).all()
         assert (result["read_weights"] <= 1).all()
@@ -121,7 +122,7 @@ class TestPreprocessingPipeline:
 
         def loss_fn(pipe, reads, quality):
             data = {"reads": reads, "quality": quality}
-            result, _, _ = pipe.apply(data, {}, None)
+            result = pipe.apply(Element(data)).data
             return result["preprocessed_reads"].sum()
 
         grads = nnx.grad(loss_fn)(pipeline, sample_data["reads"], sample_data["quality"])
@@ -142,7 +143,7 @@ class TestPreprocessingPipeline:
         quality = jax.random.uniform(key, (5, 50), minval=10, maxval=40)
         data = {"reads": reads, "quality": quality}
 
-        result, _, _ = pipeline.apply(data, {}, None)
+        result = pipeline.apply(Element(data)).data
         assert "preprocessed_reads" in result
 
 
@@ -161,7 +162,7 @@ class TestJITCompatibility:
         @jax.jit
         def jit_apply(reads, quality):
             data = {"reads": reads, "quality": quality}
-            result, _, _ = pipeline.apply(data, {}, None)
+            result = pipeline.apply(Element(data)).data
             return result["preprocessed_reads"]
 
         key = jax.random.key(0)

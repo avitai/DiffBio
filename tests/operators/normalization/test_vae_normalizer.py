@@ -16,6 +16,7 @@ from diffbio.operators.normalization.vae_normalizer import (
     VAENormalizer,
     VAENormalizerConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestVAENormalizerConfig:
@@ -116,7 +117,7 @@ class TestVAENormalizer:
         config = VAENormalizerConfig(n_genes=100, latent_dim=10)
         op = VAENormalizer(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_counts, {}, None, jax.random.key(0))
+        transformed_data = op.apply(Element(sample_counts), jax.random.key(0)).data
 
         assert "normalized" in transformed_data
         assert transformed_data["normalized"].shape == sample_counts["counts"].shape
@@ -128,7 +129,7 @@ class TestVAENormalizer:
         config = VAENormalizerConfig(n_genes=100, latent_dim=10)
         op = VAENormalizer(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_counts, {}, None, jax.random.key(0))
+        transformed_data = op.apply(Element(sample_counts), jax.random.key(0)).data
 
         assert "latent_z" in transformed_data
         assert transformed_data["latent_z"].shape == (10,)
@@ -140,7 +141,7 @@ class TestVAENormalizer:
         config = VAENormalizerConfig(n_genes=100, latent_dim=10)
         op = VAENormalizer(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_counts, {}, None, jax.random.key(0))
+        transformed_data = op.apply(Element(sample_counts), jax.random.key(0)).data
 
         assert "log_rate" in transformed_data
         assert "latent_mean" in transformed_data
@@ -153,7 +154,7 @@ class TestVAENormalizer:
         config = VAENormalizerConfig(n_genes=100, latent_dim=10)
         op = VAENormalizer(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_counts, {}, None, jax.random.key(0))
+        transformed_data = op.apply(Element(sample_counts), jax.random.key(0)).data
 
         assert "counts" in transformed_data
         assert jnp.allclose(transformed_data["counts"], sample_counts["counts"])
@@ -208,7 +209,7 @@ class TestGradientFlow:
 
         def loss_fn(c: jax.Array) -> jax.Array:
             data = {"counts": c, "library_size": library_size}
-            transformed, _, _ = op.apply(data, state, None, jax.random.key(0))
+            transformed = op.apply(Element(data, state=state), jax.random.key(0)).data
             return jnp.sum(transformed["normalized"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -244,7 +245,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: VAENormalizer) -> jax.Array:
-            transformed, _, _ = model.apply(data, state, None, jax.random.key(0))
+            transformed = model.apply(Element(data, state=state), jax.random.key(0)).data
             return jnp.sum(transformed["normalized"])
 
         loss, grads = loss_fn(op)
@@ -263,7 +264,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: VAENormalizer) -> jax.Array:
-            transformed, _, _ = model.apply(data, state, None, jax.random.key(0))
+            transformed = model.apply(Element(data, state=state), jax.random.key(0)).data
             return jnp.sum(transformed["normalized"])
 
         loss, grads = loss_fn(op)
@@ -285,12 +286,10 @@ class TestJITCompatibility:
         state = {}
 
         @jax.jit
-        def jit_apply(
-            data: dict[str, jax.Array], state: dict
-        ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
-            return op.apply(data, state, None, jax.random.key(0))
+        def jit_apply(data: dict[str, jax.Array], state: dict) -> Element:
+            return op.apply(Element(data, state=state), jax.random.key(0))
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert transformed["normalized"].shape == counts.shape
 
     def test_encode_is_jit_compatible(self, rngs: nnx.Rngs) -> None:
@@ -321,7 +320,7 @@ class TestEdgeCases:
         library_size = jnp.array(1.0)  # Avoid division by zero
         data = {"counts": counts, "library_size": library_size}
 
-        transformed, _, _ = op.apply(data, {}, None, jax.random.key(0))
+        transformed = op.apply(Element(data), jax.random.key(0)).data
         assert transformed["normalized"].shape == (100,)
         assert jnp.all(jnp.isfinite(transformed["normalized"]))
 
@@ -334,7 +333,7 @@ class TestEdgeCases:
         library_size = jnp.sum(counts)
         data = {"counts": counts, "library_size": library_size}
 
-        transformed, _, _ = op.apply(data, {}, None, jax.random.key(0))
+        transformed = op.apply(Element(data), jax.random.key(0)).data
         assert transformed["normalized"].shape == (100,)
         assert jnp.all(jnp.isfinite(transformed["normalized"]))
 
@@ -347,7 +346,7 @@ class TestEdgeCases:
         library_size = jnp.sum(counts)
         data = {"counts": counts, "library_size": library_size}
 
-        transformed, _, _ = op.apply(data, {}, None, jax.random.key(0))
+        transformed = op.apply(Element(data), jax.random.key(0)).data
         assert transformed["normalized"].shape == (100,)
         assert jnp.all(jnp.isfinite(transformed["normalized"]))
 
@@ -360,7 +359,7 @@ class TestEdgeCases:
         library_size = jnp.sum(counts)
         data = {"counts": counts, "library_size": library_size}
 
-        transformed, _, _ = op.apply(data, {}, None, jax.random.key(0))
+        transformed = op.apply(Element(data), jax.random.key(0)).data
         assert transformed["latent_z"].shape == (2,)
 
     def test_large_latent_dim(self, rngs: nnx.Rngs) -> None:
@@ -372,7 +371,7 @@ class TestEdgeCases:
         library_size = jnp.sum(counts)
         data = {"counts": counts, "library_size": library_size}
 
-        transformed, _, _ = op.apply(data, {}, None, jax.random.key(0))
+        transformed = op.apply(Element(data), jax.random.key(0)).data
         assert transformed["latent_z"].shape == (50,)
 
 
@@ -583,9 +582,10 @@ class TestZINBJIT:
         def jit_apply(
             data: dict[str, jax.Array], state: dict
         ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
-            return zinb_op.apply(data, state, None, jax.random.key(0))
+            return zinb_op.apply(Element(data, state=state), jax.random.key(0))
 
-        transformed, _, _ = jit_apply(data, {})
+        transformed = (jit_apply(data, {})).data
+
         assert transformed["normalized"].shape == (N_GENES,)
         assert jnp.all(jnp.isfinite(transformed["normalized"]))
 
@@ -658,7 +658,7 @@ class TestPoissonUnchanged:
         library_size = jnp.sum(counts)
         data = {"counts": counts, "library_size": library_size}
 
-        transformed, _, _ = op.apply(data, {}, None, jax.random.key(0))
+        transformed = op.apply(Element(data), jax.random.key(0)).data
 
         expected_keys = {
             "counts",

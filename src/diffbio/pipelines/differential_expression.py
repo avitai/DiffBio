@@ -17,6 +17,7 @@ from datarax.core.operator import OperatorModule
 
 from diffbio.core import soft_ops
 from diffbio.operators.statistical.nb_glm import DifferentiableNBGLM, NBGLMConfig
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -200,25 +201,21 @@ class DifferentialExpressionPipeline(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply differential expression analysis.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - 'counts': Count matrix of shape (n_samples, n_genes)
                 - 'design': Design matrix of shape (n_samples, n_conditions)
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains:
+            Transformed Element where output_data contains:
 
                 - 'counts': Original count matrix
                 - 'design': Original design matrix
@@ -230,6 +227,7 @@ class DifferentialExpressionPipeline(OperatorModule):
                 - 'p_values': P-values for differential expression
                 - 'significant': Soft significance indicators
         """
+        data = element.data
         del key, stats  # Unused
 
         counts = data["counts"]
@@ -273,4 +271,4 @@ class DifferentialExpressionPipeline(OperatorModule):
             "significant": significant,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

@@ -35,6 +35,7 @@ from diffbio.operators.singlecell.velocity import (
     VelocityConfig,
 )
 from diffbio.sources.pancreas import PancreasConfig, PancreasSource
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -88,7 +89,7 @@ class TrajectoryBenchmark(DiffBioBenchmark):
         pt_op = DifferentiablePseudotime(pt_config, rngs=rngs)
         pt_input = {"embeddings": embeddings}
 
-        pt_result, _, _ = pt_op.apply(pt_input, {}, None)
+        pt_result = pt_op.apply(Element(pt_input)).data
 
         pseudotime = pt_result["pseudotime"]
         pt_range = float(jnp.max(pseudotime) - jnp.min(pseudotime))
@@ -132,7 +133,7 @@ class TrajectoryBenchmark(DiffBioBenchmark):
             data: dict[str, jax.Array],
         ) -> jax.Array:
             def _loss(m: DifferentiableVelocity) -> jax.Array:
-                res, _, _ = m.apply(data, {}, None)
+                res = m.apply(Element(data)).data
                 return vel_loss(
                     data["spliced"],
                     res["velocity"],
@@ -148,7 +149,7 @@ class TrajectoryBenchmark(DiffBioBenchmark):
             if (step + 1) % 50 == 0:
                 logger.info("  step %d/%d  loss=%.4f", step + 1, n_steps, float(loss_val))
 
-        vel_result, _, _ = vel_op.apply(vel_input, {}, None)
+        vel_result = vel_op.apply(Element(vel_input)).data
 
         velocity = vel_result["velocity"]
         vel_shape_ok = velocity.shape == (n_cells, n_vel_genes)
@@ -165,7 +166,7 @@ class TrajectoryBenchmark(DiffBioBenchmark):
 
         # Loss function for gradient check (velocity has params)
         def loss_fn(model: DifferentiableVelocity, d: dict[str, Any]) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["velocity"])
 
         return {
@@ -174,7 +175,7 @@ class TrajectoryBenchmark(DiffBioBenchmark):
             "input_data": vel_input,
             "loss_fn": loss_fn,
             "n_items": n_cells,
-            "iterate_fn": lambda: pt_op.apply(pt_input, {}, None),
+            "iterate_fn": lambda: pt_op.apply(Element(pt_input)),
             "baselines": TRAJECTORY_BASELINES,
             "dataset_info": {
                 "n_cells": n_cells,

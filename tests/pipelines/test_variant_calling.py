@@ -3,7 +3,8 @@
 import jax
 import jax.numpy as jnp
 import pytest
-from datarax.typing import Batch, Element
+from datarax.core import batch_ops
+from datarax.core.element_batch import Element
 
 from diffbio.constants import ClassifierType
 from diffbio.pipelines import (
@@ -98,7 +99,7 @@ class TestVariantCallingPipeline:
             state = {"sample_id": jnp.array(i)}
             elements.append(Element(data=data, state=state))
 
-        return Batch(elements)
+        return batch_ops.from_stacked(batch_ops.stack(elements))
 
     def test_pipeline_initialization(self, pipeline):
         """Test pipeline initializes with correct components."""
@@ -111,7 +112,7 @@ class TestVariantCallingPipeline:
     def test_apply_single_element(self, pipeline, sample_data):
         """Test apply() processes a single element correctly."""
         state = {}
-        result_data, result_state, _ = pipeline.apply(sample_data, state, None)
+        result_data = pipeline.apply(Element(sample_data, state=state)).data
 
         # Check all output keys present
         assert "reads" in result_data  # Input preserved
@@ -130,13 +131,13 @@ class TestVariantCallingPipeline:
 
     def test_apply_batch(self, pipeline, sample_batch):
         """Test apply_batch() processes entire batch."""
-        result_batch = pipeline.apply_batch(sample_batch)
+        result_batch = pipeline(sample_batch)
 
         # Verify batch structure
         assert result_batch.batch_size == 3
 
         # Verify output data
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "pileup" in result_data
         assert "logits" in result_data
         assert "probabilities" in result_data
@@ -151,13 +152,13 @@ class TestVariantCallingPipeline:
         result_batch = pipeline(sample_batch)
 
         assert result_batch.batch_size == 3
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "probabilities" in result_data
 
     def test_probabilities_are_valid(self, pipeline, sample_batch):
         """Test output probabilities are valid distributions."""
-        result_batch = pipeline.apply_batch(sample_batch)
-        result_data = result_batch.data.get_value()
+        result_batch = pipeline(sample_batch)
+        result_data = result_batch.data
         probs = result_data["probabilities"]
 
         # Each position should sum to 1
@@ -169,8 +170,8 @@ class TestVariantCallingPipeline:
 
     def test_pileup_is_valid_distribution(self, pipeline, sample_batch):
         """Test pileup outputs are valid distributions."""
-        result_batch = pipeline.apply_batch(sample_batch)
-        result_data = result_batch.data.get_value()
+        result_batch = pipeline(sample_batch)
+        result_data = result_batch.data
         pileup = result_data["pileup"]
 
         # Each position should sum to 1
@@ -219,7 +220,7 @@ class TestVariantCallingPipelineJITCompatibility:
         @jax.jit
         def forward(r, pos, q):
             data = {"reads": r, "positions": pos, "quality": q}
-            result_data, _, _ = pipeline.apply(data, {}, None)
+            result_data = pipeline.apply(Element(data)).data
             return result_data["logits"], result_data["probabilities"]
 
         logits, probs = forward(reads, positions, quality)
@@ -260,7 +261,7 @@ class TestVariantCallingPipelineGradients:
 
         def loss_fn(r):
             data = {"reads": r, "positions": positions, "quality": quality}
-            result_data, _, _ = pipeline.apply(data, {}, None)
+            result_data = pipeline.apply(Element(data)).data
             # Sum logits as loss
             return jnp.sum(result_data["logits"])
 
@@ -293,7 +294,7 @@ class TestVariantCallingPipelineGradients:
                     "positions": single_positions,
                     "quality": single_quality,
                 }
-                result_data, _, _ = pipeline.apply(data, {}, None)
+                result_data = pipeline.apply(Element(data)).data
                 return jnp.sum(result_data["logits"])
 
             losses = jax.vmap(process_single)(r, positions, quality)
@@ -384,7 +385,7 @@ class TestCNNVariantPipeline:
 
     def test_cnn_pipeline_apply(self, cnn_pipeline, sample_data):
         """Test CNN pipeline processes data correctly."""
-        result_data, _, _ = cnn_pipeline.apply(sample_data, {}, None)
+        result_data = cnn_pipeline.apply(Element(sample_data)).data
 
         # Check all output keys present
         assert "pileup" in result_data
@@ -403,7 +404,7 @@ class TestCNNVariantPipeline:
 
     def test_cnn_pipeline_probabilities_valid(self, cnn_pipeline, sample_data):
         """Test CNN pipeline outputs valid probability distributions."""
-        result_data, _, _ = cnn_pipeline.apply(sample_data, {}, None)
+        result_data = cnn_pipeline.apply(Element(sample_data)).data
         probs = result_data["probabilities"]
 
         # Each position should sum to 1
@@ -421,7 +422,7 @@ class TestCNNVariantPipeline:
 
         def loss_fn(r):
             data = {"reads": r, "positions": positions, "quality": quality}
-            result_data, _, _ = cnn_pipeline.apply(data, {}, None)
+            result_data = cnn_pipeline.apply(Element(data)).data
             return jnp.sum(result_data["logits"])
 
         grad = jax.grad(loss_fn)(reads)
@@ -501,7 +502,7 @@ class TestEdgeCases:
         quality = jnp.ones((1, 5)) * 30.0
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result_data, _, _ = pipeline.apply(data, {}, None)
+        result_data = pipeline.apply(Element(data)).data
 
         assert result_data["logits"].shape == (20, 3)
         assert jnp.all(jnp.isfinite(result_data["logits"]))
@@ -525,7 +526,7 @@ class TestEdgeCases:
         quality = jnp.ones((3, 5)) * 30.0
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result_data, _, _ = pipeline.apply(data, {}, None)
+        result_data = pipeline.apply(Element(data)).data
 
         assert result_data["logits"].shape == (window_size, 3)
         assert jnp.all(jnp.isfinite(result_data["probabilities"]))
@@ -550,7 +551,7 @@ class TestEdgeCases:
         quality = jnp.ones((3, 8)) * 5.0
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result_data, _, _ = pipeline.apply(data, {}, None)
+        result_data = pipeline.apply(Element(data)).data
 
         # Should still produce valid output
         assert jnp.all(jnp.isfinite(result_data["logits"]))
@@ -578,7 +579,7 @@ class TestEdgeCases:
         quality = jnp.ones((3, read_length)) * 30.0
 
         data = {"reads": reads, "positions": positions, "quality": quality}
-        result_data, _, _ = pipeline.apply(data, {}, None)
+        result_data = pipeline.apply(Element(data)).data
 
         assert result_data["logits"].shape == (ref_len, 3)
         assert jnp.all(jnp.isfinite(result_data["logits"]))

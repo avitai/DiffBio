@@ -21,6 +21,7 @@ from datarax.core.config import OperatorConfig
 
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -162,25 +163,21 @@ class SplicingPSI(TemperatureOperator):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply PSI calculation to junction read counts.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - 'inclusion_counts': Reads supporting exon inclusion
                 - 'exclusion_counts': Reads supporting exon exclusion
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains:
+            Transformed Element where output_data contains:
 
                 - 'inclusion_counts': Original inclusion counts
                 - 'exclusion_counts': Original exclusion counts
@@ -188,6 +185,7 @@ class SplicingPSI(TemperatureOperator):
                 - 'psi_confidence': Confidence in PSI estimates
                 - 'psi_variance': Variance of PSI estimates
         """
+        data = element.data
         del key, stats  # Unused
 
         inclusion = data["inclusion_counts"]
@@ -213,4 +211,4 @@ class SplicingPSI(TemperatureOperator):
             "psi_variance": variance,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

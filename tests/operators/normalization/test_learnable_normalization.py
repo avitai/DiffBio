@@ -17,6 +17,7 @@ from diffbio.operators.normalization.learnable_normalization import (
     LearnableNormalizationConfig,
     normalize_counts,
 )
+from datarax.core.element_batch import Element
 
 _TARGET_SUM = 1.0e4
 
@@ -56,7 +57,7 @@ def test_operator_frozen_defaults_match_scanpy() -> None:
     sc.pp.log1p(adata)
 
     operator = _operator()
-    ours = jax.vmap(lambda cell: operator.apply({"counts": cell}, {}, None)[0]["normalized"])(
+    ours = jax.vmap(lambda cell: operator.apply(Element({"counts": cell})).data["normalized"])(
         jnp.asarray(counts)
     )
     np.testing.assert_allclose(np.asarray(ours), np.asarray(adata.X), atol=1e-4)
@@ -108,7 +109,7 @@ def test_operator_parameter_gradients_flow_and_are_finite() -> None:
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        output, _, _ = model.apply({"counts": counts}, {}, None)
+        output = model.apply(Element({"counts": counts})).data
         return jnp.sum(output["normalized"] ** 2)
 
     grads = jax.grad(loss)(params)
@@ -212,7 +213,7 @@ def test_operator_apply_is_vmap_batchable() -> None:
     operator = _operator()
 
     def one(cell: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = operator.apply({"counts": cell}, {}, None)
+        output = operator.apply(Element({"counts": cell})).data
         return output["normalized"]
 
     out = jax.vmap(one)(cells)
@@ -246,7 +247,7 @@ def test_operator_is_nnx_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: LearnableNormalization, cell: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = module.apply({"counts": cell}, {}, None)
+        output = module.apply(Element({"counts": cell})).data
         return output["normalized"]
 
     result = run(operator, counts)
@@ -278,7 +279,7 @@ def test_property_output_finite(n_genes: int, seed: int) -> None:
 def test_operator_apply_adds_normalized_and_passes_through() -> None:
     counts = _counts(30, seed=16)
     operator = _operator()
-    output, _, _ = operator.apply({"counts": counts}, {}, None)
+    output = operator.apply(Element({"counts": counts})).data
     assert output["normalized"].shape == (30,)
     assert "counts" in output
     assert bool(jnp.all(jnp.isfinite(output["normalized"])))

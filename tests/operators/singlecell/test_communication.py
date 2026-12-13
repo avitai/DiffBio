@@ -20,6 +20,7 @@ from diffbio.operators.singlecell.communication import (
     DifferentiableLigandReceptor,
     LRScoringConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestLRScoringConfig:
@@ -66,7 +67,7 @@ class TestDifferentiableLigandReceptor:
         """Test that lr_scores and lr_pvalues are present in output."""
         op = DifferentiableLigandReceptor(config, rngs=rngs)
         data = {"counts": sample_data["counts"], "lr_pairs": sample_data["lr_pairs"]}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert "lr_scores" in result
         assert "lr_pvalues" in result
 
@@ -78,7 +79,7 @@ class TestDifferentiableLigandReceptor:
         n_cells = sample_data["_n_cells"]
         n_pairs = sample_data["_n_pairs"]
         data = {"counts": sample_data["counts"], "lr_pairs": sample_data["lr_pairs"]}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["lr_scores"].shape == (n_cells, n_pairs)
         assert result["lr_pvalues"].shape == (n_pairs,)
 
@@ -104,7 +105,7 @@ class TestDifferentiableLigandReceptor:
         config = LRScoringConfig(n_neighbors=5, temperature=1.0)
         op = DifferentiableLigandReceptor(config, rngs=rngs)
         data = {"counts": counts, "lr_pairs": lr_pairs}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         # The correlated pair (0,1) should have a higher mean score than (4,5)
         mean_score_correlated = jnp.mean(result["lr_scores"][:, 0])
@@ -130,7 +131,7 @@ class TestDifferentiableLigandReceptor:
         config = LRScoringConfig(n_neighbors=5, temperature=1.0)
         op = DifferentiableLigandReceptor(config, rngs=rngs)
         data = {"counts": counts, "lr_pairs": lr_pairs}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         # With very large L*R, Hill function P = (LR)^n / (Kh^n + (LR)^n) -> 1
         scores = result["lr_scores"][:, 0]
@@ -145,7 +146,7 @@ class TestDifferentiableLigandReceptor:
         """Test that all outputs are finite."""
         op = DifferentiableLigandReceptor(config, rngs=rngs)
         data = {"counts": sample_data["counts"], "lr_pairs": sample_data["lr_pairs"]}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert jnp.isfinite(result["lr_scores"]).all()
         assert jnp.isfinite(result["lr_pvalues"]).all()
 
@@ -167,7 +168,7 @@ class TestGradientFlow:
 
         def loss_fn(c: jax.Array) -> jax.Array:
             data = {"counts": c, "lr_pairs": lr_pairs}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return jnp.sum(result["lr_scores"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -186,7 +187,7 @@ class TestGradientFlow:
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableLigandReceptor) -> jax.Array:
             data = {"counts": counts, "lr_pairs": lr_pairs}
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return jnp.sum(result["lr_scores"])
 
         _, grads = loss_fn(op)
@@ -211,9 +212,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(d: dict, s: dict) -> tuple:
-            return op.apply(d, s, None)
+            return op.apply(Element(d, state=s))
 
-        result, _, _ = jit_apply(data, {})
+        result = (jit_apply(data, {})).data
+
         assert jnp.isfinite(result["lr_scores"]).all()
         assert jnp.isfinite(result["lr_pvalues"]).all()
 
@@ -228,7 +230,7 @@ class TestJITCompatibility:
         def grad_fn(c: jax.Array) -> jax.Array:
             def loss(x: jax.Array) -> jax.Array:
                 data = {"counts": x, "lr_pairs": lr_pairs}
-                result, _, _ = op.apply(data, {}, None)
+                result = op.apply(Element(data)).data
                 return jnp.sum(result["lr_scores"])
 
             return jax.grad(loss)(c)
@@ -249,7 +251,7 @@ class TestEdgeCases:
         counts = jax.random.uniform(key, (20, 4), minval=0.0, maxval=3.0)
         lr_pairs = jnp.array([[0, 1]])
         data = {"counts": counts, "lr_pairs": lr_pairs}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["lr_scores"].shape == (20, 1)
         assert result["lr_pvalues"].shape == (1,)
         assert jnp.isfinite(result["lr_scores"]).all()
@@ -261,7 +263,7 @@ class TestEdgeCases:
         counts = jnp.zeros((20, 4))
         lr_pairs = jnp.array([[0, 1]])
         data = {"counts": counts, "lr_pairs": lr_pairs}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert jnp.allclose(result["lr_scores"], 0.0, atol=1e-6)
 
 
@@ -405,7 +407,7 @@ class TestDifferentiableCellCommunication:
     ) -> None:
         """Test that communication_scores, signaling_activity, and niche_embeddings are present."""
         op = DifferentiableCellCommunication(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert "communication_scores" in result
         assert "signaling_activity" in result
         assert "niche_embeddings" in result
@@ -420,7 +422,7 @@ class TestDifferentiableCellCommunication:
         n_cells = 15
         n_pairs = 3
         op = DifferentiableCellCommunication(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert result["communication_scores"].shape == (n_cells, n_pairs)
         assert result["signaling_activity"].shape == (n_cells, config.n_pathways)
         assert result["niche_embeddings"].shape == (n_cells, config.hidden_dim)
@@ -433,7 +435,7 @@ class TestDifferentiableCellCommunication:
     ) -> None:
         """Test that all outputs contain finite values."""
         op = DifferentiableCellCommunication(config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
         assert jnp.isfinite(result["communication_scores"]).all()
         assert jnp.isfinite(result["signaling_activity"]).all()
         assert jnp.isfinite(result["niche_embeddings"]).all()
@@ -451,8 +453,8 @@ class TestDifferentiableCellCommunication:
         data2["lr_pairs"] = data1["lr_pairs"]
 
         op = DifferentiableCellCommunication(config, rngs=rngs)
-        result1, _, _ = op.apply(data1, {}, None)
-        result2, _, _ = op.apply(data2, {}, None)
+        result1 = op.apply(Element(data1)).data
+        result2 = op.apply(Element(data2)).data
 
         # At least one output must differ because the spatial graph differs
         scores_differ = not jnp.allclose(
@@ -492,7 +494,7 @@ class TestCommunicationGradientFlow:
 
         def loss_fn(counts: jax.Array) -> jax.Array:
             d = {**data, "counts": counts}
-            result, _, _ = op.apply(d, {}, None)
+            result = op.apply(Element(d)).data
             return jnp.sum(result["communication_scores"])
 
         grad = jax.grad(loss_fn)(data["counts"])
@@ -511,7 +513,7 @@ class TestCommunicationGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableCellCommunication) -> jax.Array:
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return jnp.sum(result["communication_scores"])
 
         _, grads = loss_fn(op)
@@ -547,9 +549,10 @@ class TestCommunicationJIT:
 
         @jax.jit
         def jit_apply(d: dict, s: dict) -> tuple:
-            return op.apply(d, s, None)
+            return op.apply(Element(d, state=s))
 
-        result, _, _ = jit_apply(data, {})
+        result = (jit_apply(data, {})).data
+
         assert jnp.isfinite(result["communication_scores"]).all()
         assert jnp.isfinite(result["signaling_activity"]).all()
         assert jnp.isfinite(result["niche_embeddings"]).all()
@@ -567,7 +570,7 @@ class TestCommunicationJIT:
         def grad_fn(counts: jax.Array) -> jax.Array:
             def loss(c: jax.Array) -> jax.Array:
                 d = {**data, "counts": c}
-                result, _, _ = op.apply(d, {}, None)
+                result = op.apply(Element(d)).data
                 return jnp.sum(result["communication_scores"])
 
             return jax.grad(loss)(counts)
@@ -594,7 +597,7 @@ class TestCommunicationEdgeCases:
         )
         data = _make_comm_data(n_cells=10, n_genes=50, n_pairs=1, n_edges=15)
         op = DifferentiableCellCommunication(config, rngs=rngs)
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["communication_scores"].shape == (10, 1)
         assert jnp.isfinite(result["communication_scores"]).all()
 
@@ -612,7 +615,7 @@ class TestCommunicationEdgeCases:
         )
         data = _make_comm_data(n_cells=15, n_genes=50, n_pairs=2, n_edges=3, seed=7)
         op = DifferentiableCellCommunication(config, rngs=rngs)
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["communication_scores"].shape == (15, 2)
         assert jnp.isfinite(result["communication_scores"]).all()
         assert jnp.isfinite(result["signaling_activity"]).all()

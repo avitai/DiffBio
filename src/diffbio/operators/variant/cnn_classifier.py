@@ -19,10 +19,11 @@ from artifex.generative_models.core.base import CNN
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.configs import require_stochastic_for_dropout
 from diffbio.constants import DEFAULT_DROPOUT_RATE, DEFAULT_NUM_CLASSES
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -207,25 +208,21 @@ class CNNVariantClassifier(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply CNN classification to pileup images.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "pileup_image": Pileup images (batch, height, width, channels)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: This record's PRNG key. A stochastic config draws dropout from it; in eval mode
                 dropout is off.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "pileup_image": Original input
@@ -234,6 +231,7 @@ class CNNVariantClassifier(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         pileup_image = data["pileup_image"]
 
         # Classify
@@ -247,4 +245,4 @@ class CNNVariantClassifier(OperatorModule):
             "class_probs": jax.nn.softmax(logits, axis=-1),
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

@@ -8,6 +8,7 @@ import flax.nnx as nnx
 import jax
 import jax.numpy as jnp
 import pytest
+from datarax.core.element_batch import Element
 
 
 class TestSplicingPSIConfig:
@@ -91,7 +92,7 @@ class TestSplicingPSI:
             "inclusion_counts": inclusion_reads,
             "exclusion_counts": exclusion_reads,
         }
-        result, state, metadata = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert "psi" in result
         assert "psi_confidence" in result
@@ -113,7 +114,7 @@ class TestSplicingPSI:
             "inclusion_counts": inclusion_reads,
             "exclusion_counts": exclusion_reads,
         }
-        result, state, metadata = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert result["psi"].shape == (batch_size,)
         assert result["psi_confidence"].shape == (batch_size,)
@@ -128,7 +129,7 @@ class TestSplicingPSI:
             "inclusion_counts": inclusion_reads,
             "exclusion_counts": exclusion_reads,
         }
-        result, _, _ = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert jnp.all(result["psi"] >= 0.0)
         assert jnp.all(result["psi"] <= 1.0)
@@ -142,7 +143,7 @@ class TestSplicingPSI:
             "inclusion_counts": inclusion_reads,
             "exclusion_counts": exclusion_reads,
         }
-        result, _, _ = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert jnp.all(result["psi_confidence"] >= 0.0)
         assert jnp.all(result["psi_confidence"] <= 1.0)
@@ -156,7 +157,7 @@ class TestSplicingPSI:
             "inclusion_counts": inclusion_reads,
             "exclusion_counts": exclusion_reads,
         }
-        result, _, _ = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert result["psi"] > 0.7
 
@@ -169,7 +170,7 @@ class TestSplicingPSI:
             "inclusion_counts": inclusion_reads,
             "exclusion_counts": exclusion_reads,
         }
-        result, _, _ = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert result["psi"] < 0.3
 
@@ -182,7 +183,7 @@ class TestSplicingPSI:
             "inclusion_counts": inclusion_reads,
             "exclusion_counts": exclusion_reads,
         }
-        result, _, _ = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert jnp.all(jnp.isfinite(result["psi"]))
         assert jnp.all(jnp.isfinite(result["psi_confidence"]))
@@ -198,7 +199,7 @@ class TestSplicingPSI:
             "exclusion_counts": exclusion_reads,
             "extra": extra_data,
         }
-        result, _, _ = psi_operator.apply(data, {}, None)
+        result = psi_operator.apply(Element(data)).data
 
         assert "extra" in result
         assert jnp.allclose(result["extra"], extra_data)
@@ -225,7 +226,7 @@ class TestSplicingPSIDifferentiability:
                 "inclusion_counts": inclusion,
                 "exclusion_counts": exclusion,
             }
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["psi"].sum()
 
         inclusion = jnp.array([50.0, 30.0, 70.0])
@@ -245,7 +246,7 @@ class TestSplicingPSIDifferentiability:
                 "inclusion_counts": inclusion,
                 "exclusion_counts": exclusion,
             }
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["psi"].mean()
 
         inclusion = jnp.array([50.0, 30.0])
@@ -267,7 +268,7 @@ class TestSplicingPSIDifferentiability:
                 "inclusion_counts": inclusion,
                 "exclusion_counts": exclusion,
             }
-            result, _, _ = psi_op.apply(data, {}, None)
+            result = psi_op.apply(Element(data)).data
             return result["psi"].sum()
 
         inclusion = jnp.array([50.0, 30.0])
@@ -303,7 +304,7 @@ class TestSplicingPSIJITCompatibility:
                 "inclusion_counts": inclusion,
                 "exclusion_counts": exclusion,
             }
-            result, _, _ = psi_op.apply(data, {}, None)
+            result = psi_op.apply(Element(data)).data
             return result["psi"]
 
         inclusion = jnp.array([50.0, 30.0])
@@ -326,7 +327,7 @@ class TestSplicingPSIJITCompatibility:
                     "inclusion_counts": inc,
                     "exclusion_counts": exc,
                 }
-                result, _, _ = psi_op.apply(data, {}, None)
+                result = psi_op.apply(Element(data)).data
                 return result["psi"].sum()
 
             return jax.value_and_grad(loss_fn, argnums=(0, 1))(inclusion, exclusion)
@@ -362,14 +363,14 @@ class TestDeltaPSI:
             "inclusion_counts": jnp.array([80.0]),
             "exclusion_counts": jnp.array([20.0]),
         }
-        result1, _, _ = psi_op.apply(data1, {}, None)
+        result1 = psi_op.apply(Element(data1)).data
 
         # Condition 2: low inclusion
         data2 = {
             "inclusion_counts": jnp.array([20.0]),
             "exclusion_counts": jnp.array([80.0]),
         }
-        result2, _, _ = psi_op.apply(data2, {}, None)
+        result2 = psi_op.apply(Element(data2)).data
 
         delta_psi = result1["psi"] - result2["psi"]
 

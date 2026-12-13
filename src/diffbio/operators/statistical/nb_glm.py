@@ -17,9 +17,10 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.losses._negative_binomial import nb_log_prob
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -192,29 +193,25 @@ class DifferentiableNBGLM(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply NB GLM to count data.
 
         This method computes the log likelihood and predicted mean
         for a given sample.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "counts": Gene counts (n_features,)
                 - "design": Design matrix row (n_covariates,)
                 - "size_factor": Library size factor (scalar)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "counts": Original counts
@@ -224,6 +221,7 @@ class DifferentiableNBGLM(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
         design = data["design"]
         size_factor = data["size_factor"]
@@ -247,4 +245,4 @@ class DifferentiableNBGLM(OperatorModule):
             "dispersion": dispersion,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

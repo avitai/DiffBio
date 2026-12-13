@@ -25,10 +25,11 @@ import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -276,24 +277,20 @@ class DifferentiableCNVSegmentation(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply CNV segmentation to coverage data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "coverage": Coverage signal (n_positions,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "coverage": Original coverage
@@ -304,6 +301,7 @@ class DifferentiableCNVSegmentation(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         coverage = data["coverage"]
 
         # Compute embeddings
@@ -332,7 +330,7 @@ class DifferentiableCNVSegmentation(TemperatureOperator):
             "smoothed_coverage": smoothed_coverage,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 # =========================================================================
@@ -597,21 +595,17 @@ class EnhancedCNVSegmentation(DifferentiableCNVSegmentation):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply enhanced CNV segmentation to genomic signal data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"coverage"``: Log-ratio coverage signal ``(n_positions,)``
                 - ``"baf_signal"`` (optional): B-allele frequency ``(n_positions,)``
                 - ``"snp_density"`` (optional): SNP density ``(n_positions,)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
@@ -631,6 +625,7 @@ class EnhancedCNVSegmentation(DifferentiableCNVSegmentation):
             - ``"copy_number_posteriors"``: Per-position CN state posteriors
             - ``"expected_copy_number"``: Expected copy number per position
         """
+        data = element.data
         coverage = data["coverage"]
 
         # 1. Multi-signal fusion
@@ -669,4 +664,4 @@ class EnhancedCNVSegmentation(DifferentiableCNVSegmentation):
             "expected_copy_number": expected_cn,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

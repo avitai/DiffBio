@@ -14,6 +14,7 @@ from diffbio.operators.normalization.embedding import (
     SequenceEmbeddingConfig,
 )
 from diffbio.sequences.dna import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 class TestSequenceEmbeddingConfig:
@@ -73,7 +74,7 @@ class TestSequenceEmbedding:
         config = SequenceEmbeddingConfig(embedding_dim=64)
         op = SequenceEmbedding(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "embedding" in transformed_data
         assert transformed_data["embedding"].shape == (64,)
@@ -83,7 +84,7 @@ class TestSequenceEmbedding:
         config = SequenceEmbeddingConfig()
         op = SequenceEmbedding(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "sequence" in transformed_data
         assert jnp.allclose(transformed_data["sequence"], sample_data["sequence"])
@@ -93,7 +94,7 @@ class TestSequenceEmbedding:
         config = SequenceEmbeddingConfig(embedding_dim=64)
         op = SequenceEmbedding(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "position_embeddings" in transformed_data
         # Shape should be (seq_len, embedding_dim)
@@ -108,8 +109,8 @@ class TestSequenceEmbedding:
         seq1 = {"sequence": encode_dna_string("AAAAAAAAAAAAAAAA")}
         seq2 = {"sequence": encode_dna_string("TTTTTTTTTTTTTTTT")}
 
-        result1, _, _ = op.apply(seq1, {}, None, None)
-        result2, _, _ = op.apply(seq2, {}, None, None)
+        result1 = op.apply(Element(seq1), None).data
+        result2 = op.apply(Element(seq2), None).data
 
         # Embeddings should differ
         assert not jnp.allclose(result1["embedding"], result2["embedding"])
@@ -119,7 +120,7 @@ class TestSequenceEmbedding:
         config = SequenceEmbeddingConfig()
         op = SequenceEmbedding(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         # Check that embedding has reasonable magnitude
         norm = jnp.linalg.norm(transformed_data["embedding"])
@@ -140,7 +141,7 @@ class TestGradientFlow:
 
         def loss_fn(seq):
             data = {"sequence": seq}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["embedding"])
 
         grad = jax.grad(loss_fn)(sequence)
@@ -158,7 +159,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["embedding"])
 
         loss, grads = loss_fn(op)
@@ -180,9 +181,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert transformed["embedding"].shape == (64,)
 
     def test_jit_produces_same_result(self, rngs):
@@ -195,14 +196,14 @@ class TestJITCompatibility:
         state = {}
 
         # Eager execution
-        eager_result, _, _ = op.apply(data, state, None, None)
+        eager_result = op.apply(Element(data, state=state), None).data
 
         # JIT execution
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        jit_result, _, _ = jit_apply(data, state)
+        jit_result = (jit_apply(data, state)).data
 
         assert jnp.allclose(eager_result["embedding"], jit_result["embedding"], rtol=1e-5)
 
@@ -218,7 +219,7 @@ class TestEdgeCases:
         sequence = encode_dna_string("ACG")  # Only 3 bases
         data = {"sequence": sequence}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["embedding"].shape == (64,)
 
     def test_single_base(self, rngs):
@@ -229,7 +230,7 @@ class TestEdgeCases:
         sequence = encode_dna_string("A")
         data = {"sequence": sequence}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["embedding"].shape == (64,)
 
     def test_long_sequence(self, rngs):
@@ -240,7 +241,7 @@ class TestEdgeCases:
         sequence = encode_dna_string("ACGT" * 100)  # 400 bases
         data = {"sequence": sequence}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["embedding"].shape == (64,)
         assert transformed["position_embeddings"].shape[0] == 400
 
@@ -252,7 +253,7 @@ class TestEdgeCases:
         sequence = encode_dna_string("ACGTACGTACGTACGT")
         data = {"sequence": sequence}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["embedding"].shape == (8,)
 
     def test_large_kernel(self, rngs):
@@ -263,5 +264,5 @@ class TestEdgeCases:
         sequence = encode_dna_string("ACGT" * 10)  # 40 bases
         data = {"sequence": sequence}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["embedding"].shape == (64,)

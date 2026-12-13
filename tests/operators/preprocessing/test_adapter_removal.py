@@ -14,6 +14,7 @@ from diffbio.operators.preprocessing.adapter_removal import (
     SoftAdapterRemoval,
 )
 from diffbio.sequences.dna import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 class TestAdapterRemovalConfig:
@@ -77,7 +78,7 @@ class TestSoftAdapterRemoval:
         config = AdapterRemovalConfig()
         op = SoftAdapterRemoval(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data_no_adapter, {}, None, None)
+        transformed_data = op.apply(Element(sample_data_no_adapter), None).data
 
         # Without adapter, sequence should be largely preserved
         original_sum = jnp.sum(sample_data_no_adapter["sequence"])
@@ -90,7 +91,7 @@ class TestSoftAdapterRemoval:
         config = AdapterRemovalConfig()
         op = SoftAdapterRemoval(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data_with_adapter, {}, None, None)
+        transformed_data = op.apply(Element(sample_data_with_adapter), None).data
 
         # With adapter at end, the adapter portion should be down-weighted
         # The first 16 bases should have higher weight than last 8
@@ -106,7 +107,7 @@ class TestSoftAdapterRemoval:
         config = AdapterRemovalConfig()
         op = SoftAdapterRemoval(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data_with_adapter, {}, None, None)
+        transformed_data = op.apply(Element(sample_data_with_adapter), None).data
 
         assert "adapter_score" in transformed_data
         # Score should be non-negative
@@ -117,7 +118,7 @@ class TestSoftAdapterRemoval:
         config = AdapterRemovalConfig()
         op = SoftAdapterRemoval(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data_with_adapter, {}, None, None)
+        transformed_data = op.apply(Element(sample_data_with_adapter), None).data
 
         assert "trim_position" in transformed_data
         # Trim position should be in valid range
@@ -129,7 +130,7 @@ class TestSoftAdapterRemoval:
         config = AdapterRemovalConfig()
         op = SoftAdapterRemoval(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data_no_adapter, {}, None, None)
+        transformed_data = op.apply(Element(sample_data_no_adapter), None).data
 
         assert transformed_data["sequence"].shape == sample_data_no_adapter["sequence"].shape
         expected_shape = sample_data_no_adapter["quality_scores"].shape
@@ -150,7 +151,7 @@ class TestGradientFlow:
 
         def loss_fn(seq):
             data = {"sequence": seq, "quality_scores": quality}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         grad = jax.grad(loss_fn)(sequence)
@@ -168,7 +169,7 @@ class TestGradientFlow:
 
         def loss_fn(q):
             data = {"sequence": sequence, "quality_scores": q}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["quality_scores"])
 
         grad = jax.grad(loss_fn)(quality)
@@ -187,7 +188,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         loss, grads = loss_fn(op)
@@ -211,9 +212,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert transformed["sequence"].shape == data["sequence"].shape
 
     def test_jit_produces_same_result(self, rngs):
@@ -227,14 +228,14 @@ class TestJITCompatibility:
         state = {}
 
         # Eager execution
-        eager_result, _, _ = op.apply(data, state, None, None)
+        eager_result = op.apply(Element(data, state=state), None).data
 
         # JIT execution
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        jit_result, _, _ = jit_apply(data, state)
+        jit_result = (jit_apply(data, state)).data
 
         assert jnp.allclose(eager_result["sequence"], jit_result["sequence"], rtol=1e-5)
 
@@ -252,7 +253,7 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         assert transformed["sequence"].shape == (4, 4)
 
     def test_exact_adapter_sequence(self, rngs):
@@ -265,7 +266,7 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         # Should detect adapter match
         assert transformed["adapter_score"] > 0
 
@@ -280,7 +281,7 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         # High temperature should result in smoother (less sharp) trimming
         assert transformed["sequence"].shape == data["sequence"].shape
 
@@ -295,6 +296,6 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         # Low temperature should result in sharper trimming
         assert transformed["sequence"].shape == data["sequence"].shape

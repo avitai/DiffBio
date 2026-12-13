@@ -8,6 +8,7 @@ import flax.nnx as nnx
 import jax
 import jax.numpy as jnp
 import pytest
+from datarax.core.element_batch import Element
 
 
 class TestPeakCallerConfig:
@@ -177,7 +178,7 @@ class TestDifferentiablePeakCaller:
         x = jnp.exp(-((positions - peak_center) ** 2) / (2 * peak_width**2))
 
         data = {"coverage": x}
-        result, state, metadata = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         # Check output keys
         assert "peak_scores" in result
@@ -202,7 +203,7 @@ class TestDifferentiablePeakCaller:
         coverage = jnp.abs(coverage)  # Make positive
 
         data = {"coverage": coverage}
-        result, state, metadata = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         # Check shapes (batched)
         assert result["peak_scores"].shape == (batch_size, length)
@@ -214,7 +215,7 @@ class TestDifferentiablePeakCaller:
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
 
         data = {"coverage": coverage}
-        result, _, _ = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         peak_probs = result["peak_probabilities"]
         assert jnp.all(peak_probs >= 0.0)
@@ -225,7 +226,7 @@ class TestDifferentiablePeakCaller:
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
 
         data = {"coverage": coverage}
-        result, _, _ = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         for key in ["peak_scores", "peak_probabilities", "peak_summits"]:
             assert jnp.all(jnp.isfinite(result[key])), f"{key} contains non-finite values"
@@ -236,7 +237,7 @@ class TestDifferentiablePeakCaller:
         extra_data = jnp.array([1.0, 2.0, 3.0])
 
         data = {"coverage": coverage, "extra": extra_data}
-        result, _, _ = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         assert "extra" in result
         assert jnp.allclose(result["extra"], extra_data)
@@ -282,7 +283,7 @@ class TestPeakCallerDifferentiability:
 
         def loss_fn(op, coverage):
             data = {"coverage": coverage}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["peak_probabilities"].sum()
 
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
@@ -298,7 +299,7 @@ class TestPeakCallerDifferentiability:
 
         def loss_fn(op, coverage):
             data = {"coverage": coverage}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["peak_probabilities"].mean()
 
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
@@ -319,7 +320,7 @@ class TestPeakCallerDifferentiability:
 
         def loss_fn(op, coverage):
             data = {"coverage": coverage}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["peak_probabilities"].mean()
 
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
@@ -336,7 +337,7 @@ class TestPeakCallerDifferentiability:
 
         def loss_fn(coverage):
             data = {"coverage": coverage}
-            result, _, _ = peak_caller.apply(data, {}, None)
+            result = peak_caller.apply(Element(data)).data
             return result["peak_probabilities"].sum()
 
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
@@ -371,7 +372,7 @@ class TestPeakCallerJITCompatibility:
         @jax.jit
         def jit_apply(coverage):
             data = {"coverage": coverage}
-            result, _, _ = peak_caller.apply(data, {}, None)
+            result = peak_caller.apply(Element(data)).data
             return result["peak_probabilities"]
 
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
@@ -390,7 +391,7 @@ class TestPeakCallerJITCompatibility:
         def loss_and_grad(coverage):
             def loss_fn(cov):
                 data = {"coverage": cov}
-                result, _, _ = peak_caller.apply(data, {}, None)
+                result = peak_caller.apply(Element(data)).data
                 return result["peak_probabilities"].sum()
 
             return jax.value_and_grad(loss_fn)(coverage)
@@ -433,7 +434,7 @@ class TestPeakCallerBiologicalBehavior:
         coverage = jnp.exp(-((positions - peak_center) ** 2) / (2 * 20**2))
 
         data = {"coverage": coverage}
-        result, _, _ = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         # The peak scores should be computed (actual detection depends on training)
         assert result["peak_scores"].shape == (length,)
@@ -448,12 +449,12 @@ class TestPeakCallerBiologicalBehavior:
         # Low coverage
         low_coverage = jnp.ones(100) * 0.1
         data_low = {"coverage": low_coverage}
-        result_low, _, _ = peak_caller.apply(data_low, {}, None)
+        result_low = peak_caller.apply(Element(data_low)).data
 
         # High coverage
         high_coverage = jnp.ones(100) * 10.0
         data_high = {"coverage": high_coverage}
-        result_high, _, _ = peak_caller.apply(data_high, {}, None)
+        result_high = peak_caller.apply(Element(data_high)).data
 
         # Scores should differ based on magnitude
         # (The exact relationship depends on training, but they should be different)
@@ -499,7 +500,7 @@ class TestVAEDenoisingMode:
         coverage = jnp.abs(coverage)
 
         data = {"coverage": coverage}
-        result, _, _ = vae_peak_caller.apply(data, {}, None)
+        result = vae_peak_caller.apply(Element(data)).data
 
         assert result["peak_scores"].shape == (2, 100)
         assert result["peak_probabilities"].shape == (2, 100)
@@ -511,7 +512,7 @@ class TestVAEDenoisingMode:
         coverage = jnp.abs(coverage)
 
         data = {"coverage": coverage}
-        result, _, _ = vae_peak_caller.apply(data, {}, None)
+        result = vae_peak_caller.apply(Element(data)).data
 
         for key in ["peak_scores", "peak_probabilities", "denoised_coverage"]:
             assert jnp.all(jnp.isfinite(result[key])), f"{key} has non-finite values"
@@ -525,7 +526,7 @@ class TestVAEDenoisingMode:
         noisy = clean + noise
 
         data = {"coverage": noisy}
-        result, _, _ = vae_peak_caller.apply(data, {}, None)
+        result = vae_peak_caller.apply(Element(data)).data
 
         denoised = result["denoised_coverage"]
         # Denoised should have different values from input (showing VAE processed it)
@@ -537,7 +538,7 @@ class TestVAEDenoisingMode:
         coverage = jnp.abs(coverage)
 
         data = {"coverage": coverage}
-        result, state, _ = vae_peak_caller.apply(data, {}, None)
+        result = vae_peak_caller.apply(Element(data)).data
 
         assert "vae_kl_loss" in result
         assert jnp.isfinite(result["vae_kl_loss"])
@@ -551,7 +552,7 @@ class TestVAEDenoisingMode:
 
         def loss_fn(op, coverage):
             data = {"coverage": coverage}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return result["peak_probabilities"].sum()
 
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
@@ -573,7 +574,7 @@ class TestVAEDenoisingMode:
         @nnx.jit
         def jit_apply(peak_caller, coverage):
             data = {"coverage": coverage}
-            result, _, _ = peak_caller.apply(data, {}, None)
+            result = peak_caller.apply(Element(data)).data
             return result["peak_probabilities"]
 
         coverage = jnp.abs(jax.random.normal(jax.random.key(0), (2, 100)))
@@ -590,7 +591,7 @@ class TestVAEDenoisingMode:
         coverage = jnp.abs(jax.random.normal(jax.random.key(0), (100,)))
 
         data = {"coverage": coverage}
-        result, _, _ = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         assert result["peak_scores"].shape == (100,)
         assert result["denoised_coverage"].shape == (100,)
@@ -613,7 +614,7 @@ class TestVAEDenoisingMode:
 
         coverage = jax.random.normal(jax.random.key(0), (2, 100))
         data = {"coverage": coverage}
-        result, _, _ = peak_caller.apply(data, {}, None)
+        result = peak_caller.apply(Element(data)).data
 
         # No denoised_coverage key when VAE is disabled
         assert "denoised_coverage" not in result

@@ -12,6 +12,7 @@ from diffbio.operators.normalization.learnable_orthogonal_projection import (
     LearnableOrthogonalProjection,
     LearnableOrthogonalProjectionConfig,
 )
+from datarax.core.element_batch import Element
 
 
 def _orthonormal(n_features: int, k: int, seed: int) -> np.ndarray:
@@ -45,7 +46,7 @@ def test_init_projection_equals_anchor_projection() -> None:
         init_loadings=anchor,
         rngs=nnx.Rngs(0),
     )
-    output, _, _ = operator.apply({"features": features}, {}, None)
+    output = operator.apply(Element({"features": features})).data
     expected = features @ jnp.asarray(anchor)
     np.testing.assert_allclose(np.asarray(output["projection"]), np.asarray(expected), atol=1e-4)
 
@@ -64,7 +65,7 @@ def test_basis_stays_orthonormal_after_gradient_step() -> None:
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        return jnp.sum(model.apply({"features": features}, {}, None)[0]["projection"] ** 2)
+        return jnp.sum(model.apply(Element({"features": features})).data["projection"] ** 2)
 
     grads = jax.grad(loss)(params)
     updated = jax.tree.map(lambda p, g: p + 0.5 * g, params, grads)
@@ -85,7 +86,7 @@ def test_gradient_flows_to_delta_and_bias() -> None:
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        return jnp.sum(model.apply({"features": features}, {}, None)[0]["projection"] ** 2)
+        return jnp.sum(model.apply(Element({"features": features})).data["projection"] ** 2)
 
     grads = jax.grad(loss)(params)
     leaves = jax.tree.leaves(grads)
@@ -106,7 +107,7 @@ def test_anchor_is_not_a_trainable_parameter() -> None:
 def test_apply_adds_projection_of_right_shape() -> None:
     features = _features(25, 40, seed=4)
     operator = _operator(40, 10)
-    output, _, _ = operator.apply({"features": features, "labels": jnp.arange(25)}, {}, None)
+    output = operator.apply(Element({"features": features, "labels": jnp.arange(25)})).data
     assert output["projection"].shape == (25, 10)
     assert "labels" in output
 
@@ -117,7 +118,7 @@ def test_operator_is_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: LearnableOrthogonalProjection, matrix: jnp.ndarray) -> jnp.ndarray:
-        return module.apply({"features": matrix}, {}, None)[0]["projection"]
+        return module.apply(Element({"features": matrix})).data["projection"]
 
     assert run(operator, features).shape == (20, 6)
 
@@ -127,7 +128,7 @@ def test_apply_is_vmap_batchable() -> None:
     operator = _operator(30, 8)
 
     def one(matrix: jnp.ndarray) -> jnp.ndarray:
-        return operator.apply({"features": matrix}, {}, None)[0]["projection"]
+        return operator.apply(Element({"features": matrix})).data["projection"]
 
     assert jax.vmap(one)(batch).shape == (3, 15, 8)
 

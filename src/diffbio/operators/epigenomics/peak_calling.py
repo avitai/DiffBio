@@ -27,6 +27,7 @@ from substrax.rng import key_from
 
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -463,27 +464,23 @@ class DifferentiablePeakCaller(TemperatureOperator):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply peak calling to coverage data.
 
         When VAE denoising is enabled, the coverage signal is first denoised
         through a VAE with Poisson decoder before peak detection.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - 'coverage': Coverage signal of shape (batch, length) or (length,)
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
             key: Unused.
             stats: Optional statistics dictionary.
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains:
+            Transformed Element where output_data contains:
 
                 - 'coverage': Original coverage signal
                 - 'peak_scores': Raw peak detection scores
@@ -494,6 +491,7 @@ class DifferentiablePeakCaller(TemperatureOperator):
                 - 'denoised_coverage': Denoised signal (only when VAE enabled)
                 - 'vae_kl_loss': KL divergence loss (only when VAE enabled)
         """
+        data = element.data
         del key, stats  # Unused
 
         coverage = data["coverage"]
@@ -553,4 +551,4 @@ class DifferentiablePeakCaller(TemperatureOperator):
             **vae_extras,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

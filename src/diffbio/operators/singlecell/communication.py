@@ -27,7 +27,7 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.configs import require_stochastic_for_dropout
 from diffbio.constants import DISTANCE_MASK_SENTINEL, EPSILON
@@ -39,6 +39,7 @@ from diffbio.core.graph_utils import (
     compute_pairwise_distances,
     symmetrize_graph,
 )
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -247,26 +248,22 @@ class DifferentiableLigandReceptor(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply ligand-receptor co-expression scoring.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"lr_pairs"``: L-R pair indices ``(n_pairs, 2)`` where each
                   row is ``[ligand_gene_idx, receptor_gene_idx]``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - all original data keys
@@ -275,6 +272,7 @@ class DifferentiableLigandReceptor(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
         lr_pairs = data["lr_pairs"]
 
@@ -298,7 +296,7 @@ class DifferentiableLigandReceptor(TemperatureOperator):
             "lr_pvalues": lr_pvalues,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 # =============================================================================
@@ -652,28 +650,24 @@ class DifferentiableCellCommunication(GraphOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply GNN-based cell-cell communication analysis.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"spatial_graph"``: Edge indices ``(2, n_edges)`` where
                   row 0 = source nodes, row 1 = target nodes
                 - ``"lr_pairs"``: L-R pair gene indices ``(n_pairs, 2)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: This record's PRNG key. A stochastic config draws the attention dropout from it;
                 in eval mode dropout is off.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains all original keys plus:
 
                     - ``"communication_scores"``: ``(n_cells, n_pairs)``
@@ -682,6 +676,7 @@ class DifferentiableCellCommunication(GraphOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts: Float[Array, "n_cells n_genes"] = data["counts"]
         spatial_graph: Int[Array, "2 n_edges"] = data["spatial_graph"]
         lr_pairs: Int[Array, "n_pairs 2"] = data["lr_pairs"]
@@ -710,4 +705,4 @@ class DifferentiableCellCommunication(GraphOperator):
             "niche_embeddings": niche_embeddings,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

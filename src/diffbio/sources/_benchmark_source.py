@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 from flax import nnx
 
-from datarax.core.data_source import DataSourceModule
+from datarax.core.data_source import DataSourceModule, RecordIdentity
 
 from diffbio.sources._utils import _require_anndata
 
@@ -107,6 +107,11 @@ def iter_loaded_rows(
 
 class BenchmarkDataSource(DataSourceModule):
     """Shared base class for eager benchmark data sources backed by a data dict."""
+
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
 
     data: dict[str, Any] = nnx.data()
     iter_static_keys: tuple[str, ...] = ("gene_names",)

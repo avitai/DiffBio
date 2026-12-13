@@ -191,11 +191,12 @@ class SequenceIdentitySplitter(SplitterModule):
             SplitResult with identity-based train/valid/test indices
         """
         # Extract sequences from data source
-        sequences = [data_source[i].data[self.config.sequence_key] for i in range(len(data_source))]
+        total_size = self._source_length(data_source)
+        sequences = [data_source[i].data[self.config.sequence_key] for i in range(total_size)]
 
         # Cluster by identity
         clusters = self._cluster_by_identity(sequences)
 
         # Sort clusters by size (largest first)
         sorted_clusters = sorted(clusters, key=len, reverse=True)
-        return self.assign_groups_to_splits(sorted_clusters, len(data_source))
+        return self.assign_groups_to_splits(sorted_clusters, total_size)

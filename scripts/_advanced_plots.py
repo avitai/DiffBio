@@ -21,6 +21,7 @@ from _plot_helpers import (  # pyright: ignore[reportMissingImports]
     save_plot,
     simulated_loss,
 )
+from datarax.core.element_batch import Element
 
 
 def _plot_batch_pca(
@@ -82,7 +83,7 @@ def generate_singlecell_batch_correction_plots() -> None:
     harmony = DifferentiableHarmony(config, rngs=rngs)
 
     data = {"embeddings": embeddings, "batch_labels": batch_labels}
-    result, _, _ = harmony.apply(data, {}, None)
+    result = harmony.apply(Element(data)).data
     corrected = result["corrected_embeddings"]
     assignments = result["cluster_assignments"]
 
@@ -197,7 +198,7 @@ def generate_admet_prediction_plots() -> None:
     predictions = {}
     for name, smiles in molecules.items():
         graph = smiles_to_graph(smiles)
-        result, _, _ = predictor.apply(graph, {}, None)
+        result = predictor.apply(Element(graph)).data
         predictions[name] = np.array(result["predictions"])
 
     endpoint_categories = (
@@ -337,7 +338,7 @@ def generate_attentivefp_plots() -> None:
 
     smiles = "CC(=O)OC1=CC=CC=C1C(=O)O"  # Aspirin
     graph = smiles_to_graph(smiles)
-    result, _, _ = model.apply(graph, {}, None)
+    result = model.apply(Element(graph)).data
 
     atom_weights = result["attention_weights"]
 
@@ -486,7 +487,7 @@ def generate_rna_velocity_plots() -> None:
     base_spliced = base_unspliced * 0.8 + jax.random.normal(key3, (n_cells, n_genes)) * 0.2
 
     data = {"spliced": jnp.abs(base_spliced), "unspliced": jnp.abs(base_unspliced)}
-    result, _, _ = velocity.apply(data, {}, None)
+    result = velocity.apply(Element(data)).data
     velocities = result["velocity"]
 
     from sklearn.decomposition import PCA

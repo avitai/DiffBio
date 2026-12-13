@@ -35,6 +35,7 @@ from diffbio.sources import (
     DTISourceConfig,
     validate_dti_dataset,
 )
+from datarax.core.element_batch import Element
 
 
 _DAVIS_CONFIG = DiffBioBenchmarkConfig(
@@ -307,7 +308,7 @@ def _run_dti_pipeline_benchmark(
 ) -> dict[str, Any]:
     """Train the shared DTI pipeline and package one benchmark result."""
     training = _train_dti_pipeline(data=data, quick=quick, loss_mode=loss_mode)
-    result = training.pipeline.apply(training.input_data, {}, None)[0]
+    result = training.pipeline.apply(Element(training.input_data)).data
     predictions = np.asarray(result["scores"], dtype=np.float32)
     target_array = np.asarray(training.targets, dtype=np.float32)
     baseline_metrics = _run_fixed_scaffold_baseline(data=data, loss_mode=loss_mode)
@@ -353,7 +354,7 @@ def _run_dti_pipeline_benchmark(
         "input_data": training.input_data,
         "loss_fn": training.loss_fn,
         "n_items": int(training.targets.shape[0]),
-        "iterate_fn": lambda: training.pipeline.apply(training.input_data, {}, None),
+        "iterate_fn": lambda: training.pipeline.apply(Element(training.input_data)),
         "baselines": {
             _FIXED_SCAFFOLD_ENCODER_PATH: _build_baseline_point(
                 dataset_name=dataset_name,
@@ -419,7 +420,7 @@ def _train_dti_pipeline(
     n_train_steps = _TRAIN_STEPS_QUICK if quick else _TRAIN_STEPS_FULL
 
     def loss_fn(model: DifferentiableDTIPipeline, batch_data: dict[str, Any]) -> jnp.ndarray:
-        scores = model.apply(batch_data, {}, None)[0]["scores"]
+        scores = model.apply(Element(batch_data)).data["scores"]
         if loss_mode == "regression":
             return jnp.mean(jnp.square(scores - targets))
         return jnp.mean(_sigmoid_binary_cross_entropy(scores, targets))

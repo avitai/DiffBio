@@ -14,6 +14,7 @@ from diffbio.operators.quality_filter import (
     QualityFilterConfig,
 )
 from diffbio.sequences.dna import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 class TestQualityFilterConfig:
@@ -69,7 +70,7 @@ class TestDifferentiableQualityFilter:
         quality = jnp.array([40.0, 40.0, 40.0, 40.0])  # All Q40
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed_data, new_state, new_metadata = op.apply(data, sample_state, None, None)
+        transformed_data = op.apply(Element(data, state=sample_state), None).data
 
         # High quality should result in weights close to 1
         # Weighted sequence should be close to original
@@ -89,7 +90,7 @@ class TestDifferentiableQualityFilter:
         quality = jnp.array([0.0, 0.0, 0.0, 0.0])  # All Q0
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed_data, new_state, new_metadata = op.apply(data, sample_state, None, None)
+        transformed_data = op.apply(Element(data, state=sample_state), None).data
 
         # Low quality should result in weights close to 0
         # Weighted sequence should be significantly reduced
@@ -102,7 +103,7 @@ class TestDifferentiableQualityFilter:
         config = QualityFilterConfig(initial_threshold=20.0)
         op = DifferentiableQualityFilter(config, rngs=rngs)
 
-        transformed_data, new_state, new_metadata = op.apply(sample_data, sample_state, None, None)
+        transformed_data = op.apply(Element(sample_data, state=sample_state), None).data
 
         # Verify output structure
         assert "sequence" in transformed_data
@@ -113,7 +114,7 @@ class TestDifferentiableQualityFilter:
         config = QualityFilterConfig(initial_threshold=20.0)
         op = DifferentiableQualityFilter(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, sample_state, None, None)
+        transformed_data = op.apply(Element(sample_data, state=sample_state), None).data
 
         # Quality scores should be preserved
         assert "quality_scores" in transformed_data
@@ -132,7 +133,7 @@ class TestDifferentiableQualityFilter:
         # Use NNX's value_and_grad pattern for module gradient computation
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         loss, grads = loss_fn(op)
@@ -149,7 +150,7 @@ class TestDifferentiableQualityFilter:
         config = QualityFilterConfig(initial_threshold=20.0)
         op = DifferentiableQualityFilter(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, sample_state, None, None)
+        transformed_data = op.apply(Element(sample_data, state=sample_state), None).data
 
         assert transformed_data["sequence"].shape == sample_data["sequence"].shape
 
@@ -168,7 +169,7 @@ class TestGradientFlow:
 
         def loss_fn(seq):
             data = {"sequence": seq, "quality_scores": quality}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         grad = jax.grad(loss_fn)(sequence)
@@ -186,7 +187,7 @@ class TestGradientFlow:
 
         def loss_fn(q):
             data = {"sequence": sequence, "quality_scores": q}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         grad = jax.grad(loss_fn)(quality)
@@ -212,9 +213,9 @@ class TestJITCompatibility:
         # JIT compile the apply method
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert transformed["sequence"].shape == data["sequence"].shape
 
     def test_jit_produces_same_result(self, rngs):
@@ -228,14 +229,14 @@ class TestJITCompatibility:
         state = {}
 
         # Eager execution
-        eager_result, _, _ = op.apply(data, state, None, None)
+        eager_result = op.apply(Element(data, state=state), None).data
 
         # JIT execution
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        jit_result, _, _ = jit_apply(data, state)
+        jit_result = (jit_apply(data, state)).data
 
         assert jnp.allclose(eager_result["sequence"], jit_result["sequence"])
 
@@ -253,7 +254,7 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         assert transformed["sequence"].shape == (1, 4)
 
     def test_very_high_threshold(self, rngs):
@@ -266,7 +267,7 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         # All positions below threshold should be heavily down-weighted
         original_sum = jnp.sum(sequence)
         transformed_sum = jnp.sum(transformed["sequence"])
@@ -282,7 +283,7 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         # All positions above threshold should pass through
         original_sum = jnp.sum(sequence)
         transformed_sum = jnp.sum(transformed["sequence"])
@@ -298,7 +299,7 @@ class TestEdgeCases:
         data = {"sequence": sequence, "quality_scores": quality}
         state = {}
 
-        transformed, _, _ = op.apply(data, state, None, None)
+        transformed = op.apply(Element(data, state=state), None).data
         # At threshold, sigmoid(0) = 0.5, so should be around 50%
         original_sum = jnp.sum(sequence)
         transformed_sum = jnp.sum(transformed["sequence"])

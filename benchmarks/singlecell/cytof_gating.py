@@ -48,6 +48,7 @@ from diffbio.operators.normalization.arcsinh_cofactor import (
     ArcsinhCofactorConfig,
 )
 from diffbio.pipelines.minibatch_training import MiniBatchConfig, train_minibatch
+from datarax.core.element_batch import Element
 
 
 _DATA = os.environ.get("DIFFBIO_DATA_ROOT", "/mnt/ssd2/Data")
@@ -96,8 +97,8 @@ class _ArcsinhProbe(nnx.Module):
 
 def _arcsinh_probe_forward(model: _ArcsinhProbe, intensities: jnp.ndarray) -> jnp.ndarray:
     """Transform raw intensities with the learnable cofactor then return probe logits."""
-    transformed = model.cofactor.apply({"intensities": intensities}, {}, None)[0]["transformed"]
-    return model.probe.apply({"embeddings": transformed}, {}, None)[0]["logits"]
+    transformed = model.cofactor.apply(Element({"intensities": intensities})).data["transformed"]
+    return model.probe.apply(Element({"embeddings": transformed})).data["logits"]
 
 
 def macro_f1(predictions: np.ndarray, targets: np.ndarray) -> float:

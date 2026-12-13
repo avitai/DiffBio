@@ -47,10 +47,10 @@ def drug_like_molecules():
 def molecule_data_source(simple_molecules):
     """Create a mock DataSourceModule with molecular data."""
     from tests.mocks import MockDataSource, MockSourceConfig
-    from datarax.typing import Element
+    from datarax.core.element_batch import Element
 
     elements = [
-        Element(data={"smiles": smiles, "value": jnp.array(i)}, state={}, metadata={"idx": i})  # pyright: ignore[reportArgumentType]
+        Element(data={"smiles": smiles, "value": jnp.array(i)}, state={})
         for i, smiles in enumerate(simple_molecules)
     ]
 
@@ -62,10 +62,10 @@ def molecule_data_source(simple_molecules):
 def drug_data_source(drug_like_molecules):
     """Create a mock DataSourceModule with drug-like molecules."""
     from tests.mocks import MockDataSource, MockSourceConfig
-    from datarax.typing import Element
+    from datarax.core.element_batch import Element
 
     elements = [
-        Element(data={"smiles": smiles, "value": jnp.array(i)}, state={}, metadata={"idx": i})  # pyright: ignore[reportArgumentType]
+        Element(data={"smiles": smiles, "value": jnp.array(i)}, state={})
         for i, smiles in enumerate(drug_like_molecules)
     ]
 
@@ -209,8 +209,8 @@ class TestScaffoldSplitter:
         from dataclasses import dataclass
 
         from datarax.core.config import StructuralConfig
-        from datarax.core.data_source import DataSourceModule
-        from datarax.typing import Element
+        from datarax.core.data_source import DataSourceModule, RecordIdentity
+        from datarax.core.element_batch import Element
 
         from diffbio.splitters import ScaffoldSplitter, ScaffoldSplitterConfig
 
@@ -220,14 +220,19 @@ class TestScaffoldSplitter:
             pass
 
         class CustomSource(DataSourceModule):
+            @property
+            def record_identity(self) -> RecordIdentity:
+                """Declare indexed record identity for datarax 0.1.18."""
+                return RecordIdentity.INDEXED
+
             _data: list = nnx.data()
 
             def __init__(self, config, *, rngs=None, name=None):
                 super().__init__(config, rngs=rngs, name=name)
                 self._data = [
-                    Element(data={"mol": "c1ccccc1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"mol": "C1CCCCC1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"mol": "CC"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
+                    Element(data={"mol": "c1ccccc1"}, state={}),
+                    Element(data={"mol": "C1CCCCC1"}, state={}),
+                    Element(data={"mol": "CC"}, state={}),
                 ]
                 self._idx = 0
 
@@ -267,8 +272,8 @@ class TestScaffoldSplitterEdgeCases:
         from dataclasses import dataclass
 
         from datarax.core.config import StructuralConfig
-        from datarax.core.data_source import DataSourceModule
-        from datarax.typing import Element
+        from datarax.core.data_source import DataSourceModule, RecordIdentity
+        from datarax.core.element_batch import Element
 
         from diffbio.splitters import ScaffoldSplitter, ScaffoldSplitterConfig
 
@@ -277,16 +282,21 @@ class TestScaffoldSplitterEdgeCases:
             pass
 
         class SingleScaffoldSource(DataSourceModule):
+            @property
+            def record_identity(self) -> RecordIdentity:
+                """Declare indexed record identity for datarax 0.1.18."""
+                return RecordIdentity.INDEXED
+
             _data: list = nnx.data()
 
             def __init__(self, config, *, rngs=None, name=None):
                 super().__init__(config, rngs=rngs, name=name)
                 # All benzene derivatives
                 self._data = [
-                    Element(data={"smiles": "c1ccccc1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"smiles": "c1ccc(O)cc1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"smiles": "c1ccc(C)cc1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"smiles": "c1ccc(N)cc1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
+                    Element(data={"smiles": "c1ccccc1"}, state={}),
+                    Element(data={"smiles": "c1ccc(O)cc1"}, state={}),
+                    Element(data={"smiles": "c1ccc(C)cc1"}, state={}),
+                    Element(data={"smiles": "c1ccc(N)cc1"}, state={}),
                 ]
                 self._idx = 0
 
@@ -324,8 +334,8 @@ class TestScaffoldSplitterEdgeCases:
         from dataclasses import dataclass
 
         from datarax.core.config import StructuralConfig
-        from datarax.core.data_source import DataSourceModule
-        from datarax.typing import Element
+        from datarax.core.data_source import DataSourceModule, RecordIdentity
+        from datarax.core.element_batch import Element
 
         from diffbio.splitters import ScaffoldSplitter, ScaffoldSplitterConfig
 
@@ -334,14 +344,19 @@ class TestScaffoldSplitterEdgeCases:
             pass
 
         class MixedValiditySource(DataSourceModule):
+            @property
+            def record_identity(self) -> RecordIdentity:
+                """Declare indexed record identity for datarax 0.1.18."""
+                return RecordIdentity.INDEXED
+
             _data: list = nnx.data()
 
             def __init__(self, config, *, rngs=None, name=None):
                 super().__init__(config, rngs=rngs, name=name)
                 self._data = [
-                    Element(data={"smiles": "c1ccccc1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]  # Valid
-                    Element(data={"smiles": "invalid_smiles"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]  # Invalid
-                    Element(data={"smiles": "CC"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]  # Valid
+                    Element(data={"smiles": "c1ccccc1"}, state={}),  # Valid
+                    Element(data={"smiles": "invalid_smiles"}, state={}),  # Invalid
+                    Element(data={"smiles": "CC"}, state={}),  # Valid
                 ]
                 self._idx = 0
 
@@ -494,8 +509,8 @@ class TestTanimotoClusterSplitterEdgeCases:
         from dataclasses import dataclass
 
         from datarax.core.config import StructuralConfig
-        from datarax.core.data_source import DataSourceModule
-        from datarax.typing import Element
+        from datarax.core.data_source import DataSourceModule, RecordIdentity
+        from datarax.core.element_batch import Element
 
         from diffbio.splitters import TanimotoClusterSplitter, TanimotoClusterSplitterConfig
 
@@ -504,15 +519,20 @@ class TestTanimotoClusterSplitterEdgeCases:
             pass
 
         class MixedValiditySource(DataSourceModule):
+            @property
+            def record_identity(self) -> RecordIdentity:
+                """Declare indexed record identity for datarax 0.1.18."""
+                return RecordIdentity.INDEXED
+
             _data: list = nnx.data()
 
             def __init__(self, config, *, rngs=None, name=None):
                 super().__init__(config, rngs=rngs, name=name)
                 self._data = [
-                    Element(data={"smiles": "c1ccccc1"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"smiles": "invalid_smiles"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"smiles": "CC"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
-                    Element(data={"smiles": "CCC"}, state={}, metadata={}),  # pyright: ignore[reportArgumentType]
+                    Element(data={"smiles": "c1ccccc1"}, state={}),
+                    Element(data={"smiles": "invalid_smiles"}, state={}),
+                    Element(data={"smiles": "CC"}, state={}),
+                    Element(data={"smiles": "CCC"}, state={}),
                 ]
                 self._idx = 0
 

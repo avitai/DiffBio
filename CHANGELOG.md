@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking.** Align exact sibling dependency pins to `substrax==0.1.45`, `calibrax==0.1.30`,
+  `datarax==0.1.18`, `avitai-artifex==0.1.19`, and `opifex==0.2.21`.
+- **Breaking.** Migrate all `OperatorModule.apply` implementations, pipelines, `OperatorOutput`,
+  data sources, splitters, tests, examples, and docs to the `datarax 0.1.18` `Element` / `Batch`
+  contract (`apply(self, element: Element, key=None, stats=None) -> Element`,
+  `DataSourceModule.record_identity -> RecordIdentity.INDEXED`, `batch_ops.from_arrays`, and
+  `CompositeOperatorModule(config, operators=...)`).
+- **Breaking.** Adopt `avitai-artifex 0.1.19` call-time dropout across MLP and transformer
+  operators (`MolecularPropertyPredictor`, `ADMETPredictor`, `VariantClassifier`,
+  `DifferentiableAncestryEstimator`, `DifferentiableCRISPRScorer`,
+  `DifferentiableSpectralSimilarity`, `DifferentiableMetagenomicBinner`,
+  `ContextualEpigenomicsOperator`, `TransformerSequenceEncoder`, `SingleCellFoundationModel`,
+  and `DifferentiableTransformerDenoiser`). `AncestryEstimatorConfig.dropout_rate`,
+  `CRISPRScorerConfig.dropout_rate`, and `SpectralSimilarityConfig.dropout_rate` default to
+  `0.0` and require `stochastic=True` with a `stream_name` when positive; their factories accept
+  `stream_name`.
+- Delegate `diffbio.core.soft_ops.autograd_safe` primitives (`safe_sqrt`, `safe_arcsin`,
+  `safe_arccos`, `safe_divide`, `safe_norm`) to `substrax.math` and `SinkhornLayer` to
+  `calibrax.metrics.functional.sinkhorn_plan` with implicit differentiation and optional
+  `relative_regularization`.
 - **Breaking.** The graph-attention layers (`GraphAttentionLayer`, `GraphAttentionBlock`,
   `GATv2Layer`, `GATv2Block`) hold no dropout key and take `rngs` at call time in place of
   `deterministic`; `.eval()` turns their dropout off. `GNNAssemblyNavigator` and

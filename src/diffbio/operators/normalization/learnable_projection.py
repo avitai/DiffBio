@@ -25,6 +25,7 @@ from datarax.core.operator import OperatorModule
 from flax import nnx
 from substrax.rng import key_from
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -103,18 +104,15 @@ class LearnableProjection(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Project ``data["features"]`` onto the learnable subspace.
 
         Args:
-            data: Dictionary containing ``"features"`` ``(n_cells, n_genes)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"features"`` ``(n_cells,
+                n_genes)``.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -122,7 +120,8 @@ class LearnableProjection(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` where ``output_data`` adds
             ``"projection"`` ``(n_cells, n_components)``.
         """
+        data = element.data
         del key, stats
         projection = self.basis[...] + self.delta[...]
         embedded = jnp.asarray(data["features"]) @ projection + self.projection_bias[...]
-        return {**data, "projection": embedded}, state, metadata
+        return element.replace(data={**data, "projection": embedded})

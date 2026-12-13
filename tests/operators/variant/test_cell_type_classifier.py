@@ -16,6 +16,7 @@ from diffbio.operators.variant.classifier import (
     CellTypeAwareVariantClassifier,
     CellTypeAwareVariantClassifierConfig,
 )
+from datarax.core.element_batch import Element
 
 # Small dims for fast tests
 PILEUP_CHANNELS = 4
@@ -105,7 +106,7 @@ class TestCellTypeVariantClassifier:
     def test_output_keys(self, rngs, small_config, sample_data) -> None:
         """Test that output contains expected keys."""
         op = CellTypeAwareVariantClassifier(small_config, rngs=rngs)
-        transformed, _, _ = op.apply(sample_data, {}, None)
+        transformed = op.apply(Element(sample_data)).data
 
         assert "variant_probabilities" in transformed
         assert "per_type_probabilities" in transformed
@@ -113,7 +114,7 @@ class TestCellTypeVariantClassifier:
     def test_output_shapes(self, rngs, small_config, sample_data) -> None:
         """Test that output arrays have correct shapes."""
         op = CellTypeAwareVariantClassifier(small_config, rngs=rngs)
-        transformed, _, _ = op.apply(sample_data, {}, None)
+        transformed = op.apply(Element(sample_data)).data
 
         assert transformed["variant_probabilities"].shape == (N_CELLS, N_CLASSES)
         assert transformed["per_type_probabilities"].shape == (
@@ -125,7 +126,7 @@ class TestCellTypeVariantClassifier:
     def test_probabilities_sum_to_one(self, rngs, small_config, sample_data) -> None:
         """Test that variant probabilities sum to 1 along class axis."""
         op = CellTypeAwareVariantClassifier(small_config, rngs=rngs)
-        transformed, _, _ = op.apply(sample_data, {}, None)
+        transformed = op.apply(Element(sample_data)).data
 
         prob_sum = jnp.sum(transformed["variant_probabilities"], axis=-1)
         assert jnp.allclose(prob_sum, 1.0, atol=1e-5)
@@ -133,7 +134,7 @@ class TestCellTypeVariantClassifier:
     def test_per_type_probabilities_sum_to_one(self, rngs, small_config, sample_data) -> None:
         """Test that per-type probabilities sum to 1 along class axis."""
         op = CellTypeAwareVariantClassifier(small_config, rngs=rngs)
-        transformed, _, _ = op.apply(sample_data, {}, None)
+        transformed = op.apply(Element(sample_data)).data
 
         # Each cell type head should produce valid probabilities
         per_type = transformed["per_type_probabilities"]
@@ -143,25 +144,23 @@ class TestCellTypeVariantClassifier:
     def test_preserves_input_keys(self, rngs, small_config, sample_data) -> None:
         """Test that input keys are preserved in output."""
         op = CellTypeAwareVariantClassifier(small_config, rngs=rngs)
-        transformed, _, _ = op.apply(sample_data, {}, None)
+        transformed = op.apply(Element(sample_data)).data
 
         assert "pileup" in transformed
         assert "cell_type_assignments" in transformed
 
     def test_state_and_metadata_pass_through(self, rngs, small_config, sample_data) -> None:
-        """Test that state and metadata are passed through unchanged."""
+        """Test that element state is passed through unchanged."""
         op = CellTypeAwareVariantClassifier(small_config, rngs=rngs)
         state_in = {"some_state": jnp.array(1.0)}
-        meta_in = {"info": "test"}
-        _, state_out, meta_out = op.apply(sample_data, state_in, meta_in)
+        out = op.apply(Element(sample_data, state=state_in))
 
-        assert state_out is state_in
-        assert meta_out is meta_in
+        assert out.state is state_in
 
     def test_output_values_are_finite(self, rngs, small_config, sample_data) -> None:
         """Test that all output values are finite (no NaN or Inf)."""
         op = CellTypeAwareVariantClassifier(small_config, rngs=rngs)
-        transformed, _, _ = op.apply(sample_data, {}, None)
+        transformed = op.apply(Element(sample_data)).data
 
         assert jnp.isfinite(transformed["variant_probabilities"]).all()
         assert jnp.isfinite(transformed["per_type_probabilities"]).all()
@@ -182,7 +181,7 @@ class TestGradientFlow:
 
         def loss_fn(cell_type_assignments: jax.Array) -> jax.Array:
             data = {"pileup": pileup, "cell_type_assignments": cell_type_assignments}
-            transformed, _, _ = op.apply(data, {}, None)
+            transformed = op.apply(Element(data)).data
             return transformed["variant_probabilities"][:, 0].sum()
 
         grad = jax.grad(loss_fn)(assignments)
@@ -204,7 +203,7 @@ class TestGradientFlow:
 
         def loss_fn(pileup_input: jax.Array) -> jax.Array:
             data = {"pileup": pileup_input, "cell_type_assignments": assignments}
-            transformed, _, _ = op.apply(data, {}, None)
+            transformed = op.apply(Element(data)).data
             return transformed["variant_probabilities"][:, 0].sum()
 
         grad = jax.grad(loss_fn)(pileup)
@@ -226,7 +225,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: CellTypeAwareVariantClassifier) -> jax.Array:
-            transformed, _, _ = model.apply(data, {}, None)
+            transformed = model.apply(Element(data)).data
             return transformed["variant_probabilities"][:, 0].sum()
 
         _, grads = loss_fn(op)
@@ -245,9 +244,10 @@ class TestJITCompatibility:
         def jit_apply(
             data: dict[str, jax.Array], state: dict
         ) -> tuple[dict, dict, dict[str, Any] | None]:
-            return op.apply(data, state, None)
+            return op.apply(Element(data, state=state))
 
-        transformed, _, _ = jit_apply(sample_data, {})
+        transformed = (jit_apply(sample_data, {})).data
+
         assert jnp.isfinite(transformed["variant_probabilities"]).all()
         assert transformed["variant_probabilities"].shape == (N_CELLS, N_CLASSES)
 
@@ -265,7 +265,7 @@ class TestJITCompatibility:
         def jit_grad(pileup_input: jax.Array) -> jax.Array:
             def loss_fn(p: jax.Array) -> jax.Array:
                 data = {"pileup": p, "cell_type_assignments": assignments}
-                transformed, _, _ = op.apply(data, {}, None)
+                transformed = op.apply(Element(data)).data
                 return transformed["variant_probabilities"][:, 0].sum()
 
             return jax.grad(loss_fn)(pileup_input)
@@ -299,7 +299,7 @@ class TestEdgeCases:
         assignments = jnp.ones((N_CELLS, 1))
         data = {"pileup": pileup, "cell_type_assignments": assignments}
 
-        transformed, _, _ = op.apply(data, {}, None)
+        transformed = op.apply(Element(data)).data
 
         # variant_probabilities should equal per_type_probabilities[:, 0, :]
         per_type = transformed["per_type_probabilities"]
@@ -323,7 +323,7 @@ class TestEdgeCases:
         assignments = jnp.ones((N_CELLS, N_CELL_TYPES)) / N_CELL_TYPES
         data = {"pileup": pileup, "cell_type_assignments": assignments}
 
-        transformed, _, _ = op.apply(data, {}, None)
+        transformed = op.apply(Element(data)).data
 
         # With uniform weights, result = mean of per-type probs
         per_type = transformed["per_type_probabilities"]
@@ -349,7 +349,7 @@ class TestEdgeCases:
         assignments = assignments.at[:, 1].set(1.0)
         data = {"pileup": pileup, "cell_type_assignments": assignments}
 
-        transformed, _, _ = op.apply(data, {}, None)
+        transformed = op.apply(Element(data)).data
 
         per_type = transformed["per_type_probabilities"]
         assert jnp.allclose(

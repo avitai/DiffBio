@@ -24,9 +24,10 @@ import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.core.base_operators import HMMOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -187,27 +188,23 @@ class DifferentiableHMM(HMMOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply HMM to observation sequence.
 
         This method computes the log-likelihood and state posteriors
         for a given observation sequence.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "observations": Integer-encoded observations (seq_len,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "observations": Original observations
@@ -216,6 +213,7 @@ class DifferentiableHMM(HMMOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         observations = data["observations"]
 
         # Compute log likelihood
@@ -231,4 +229,4 @@ class DifferentiableHMM(HMMOperator):
             "state_posteriors": state_posteriors,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

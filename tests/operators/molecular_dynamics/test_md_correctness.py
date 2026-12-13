@@ -32,6 +32,7 @@ from diffbio.operators.molecular_dynamics.integrator import (
     MDIntegratorConfig,
     MDIntegratorOperator,
 )
+from datarax.core.element_batch import Element
 
 
 # ------------------------------------------------------------------
@@ -144,7 +145,7 @@ def _test_force_field(
     operator = ForceFieldOperator(config, rngs=nnx.Rngs(42))
 
     data: dict[str, Any] = {"positions": positions}
-    result, _, _ = operator.apply(data, {}, None)
+    result = operator.apply(Element(data)).data
 
     energy_val = result["energy"]
     forces = result["forces"]
@@ -200,7 +201,7 @@ def _test_integrator(
         "positions": positions,
         "velocities": velocities,
     }
-    result, _, _ = integrator.apply(data, {}, None)
+    result = integrator.apply(Element(data)).data
 
     trajectory = result["trajectory"]
     final_positions = result["positions"]
@@ -262,7 +263,7 @@ def _test_energy_conservation(
     force_field = ForceFieldOperator(ff_config, rngs=nnx.Rngs(42))
 
     # Compute initial total energy
-    init_result, _, _ = force_field.apply({"positions": positions}, {}, None)
+    init_result = force_field.apply(Element({"positions": positions})).data
     init_pe = float(init_result["energy"])
     init_ke = float(0.5 * mass * jnp.sum(velocities**2))
     initial_energy = init_pe + init_ke
@@ -280,12 +281,10 @@ def _test_energy_conservation(
     )
     integrator = MDIntegratorOperator(int_config, rngs=nnx.Rngs(42))
 
-    int_result, _, _ = integrator.apply(
-        {"positions": positions, "velocities": velocities}, {}, None
-    )
+    int_result = integrator.apply(Element({"positions": positions, "velocities": velocities})).data
 
     # Compute final total energy
-    final_result, _, _ = force_field.apply({"positions": int_result["positions"]}, {}, None)
+    final_result = force_field.apply(Element({"positions": int_result["positions"]})).data
     final_pe = float(final_result["energy"])
     final_velocities = int_result["velocities"]
     final_ke = float(0.5 * mass * jnp.sum(final_velocities**2))
@@ -333,7 +332,7 @@ def _test_gradient_flow(
         data: dict[str, Any],
     ) -> jnp.ndarray:
         """Sum of forces magnitude as a scalar loss."""
-        result, _, _ = model.apply(data, {}, None)
+        result = model.apply(Element(data)).data
         return jnp.sum(result["forces"] ** 2)
 
     data: dict[str, Any] = {"positions": positions}

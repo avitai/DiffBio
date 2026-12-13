@@ -35,6 +35,7 @@ from diffbio.operators.foundation_models.transformer_encoder import (
     TransformerSequenceEncoderConfig,
 )
 from diffbio.sources.dti import validate_dti_dataset
+from datarax.core.element_batch import Element
 
 PROTEIN_ONE_HOT_PREPROCESSING_VERSION = "protein_one_hot_v1"
 DTI_PIPELINE_INTEGRATION_LAYER = "shared_dti_pipeline_v1"
@@ -146,31 +147,30 @@ class DifferentiableDTIPipeline(nnx.Module):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Score a prepared paired protein/drug DTI batch."""
+        data = element.data
         del key, stats
 
-        protein_result, _, _ = self.protein_encoder.apply(
-            {
-                "sequence": data["protein_one_hot"],
-                "attention_mask": data["protein_attention_mask"],
-            },
-            {},
-            None,
-        )
+        protein_result = self.protein_encoder.apply(
+            Element(
+                {
+                    "sequence": data["protein_one_hot"],
+                    "attention_mask": data["protein_attention_mask"],
+                }
+            )
+        ).data
         protein_embeddings = jnp.asarray(protein_result["embeddings"], dtype=jnp.float32)
         drug_fingerprints = self._encode_drug_graphs(data["drug_graphs"])
         pair_embeddings = jnp.concatenate([protein_embeddings, drug_fingerprints], axis=-1)
         hidden = nnx.gelu(self.pair_hidden(pair_embeddings))
         scores = self.output(hidden).squeeze(-1)
 
-        return (
-            {
+        return element.replace(
+            data={
                 **data,
                 "scores": scores,
                 "protein_embeddings": protein_embeddings,
@@ -178,9 +178,7 @@ class DifferentiableDTIPipeline(nnx.Module):
                 "pair_embeddings": pair_embeddings,
                 "foundation_model": protein_result["foundation_model"],
                 "dti_pipeline": self.pipeline_metadata(),
-            },
-            state,
-            metadata,
+            }
         )
 
     def pipeline_metadata(self) -> dict[str, Any]:
@@ -211,7 +209,7 @@ class DifferentiableDTIPipeline(nnx.Module):
                 "edge_features": drug_graphs["edge_features"][index],
                 "node_mask": drug_graphs["node_mask"][index],
             }
-            result, _, _ = self.drug_encoder.apply(graph, {}, None)
+            result = self.drug_encoder.apply(Element(graph)).data
             fingerprints.append(result["fingerprint"])
         return jnp.stack(fingerprints)
 

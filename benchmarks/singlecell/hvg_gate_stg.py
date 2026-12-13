@@ -40,6 +40,7 @@ from diffbio.operators.singlecell.stochastic_gate_selector import (
 )
 from diffbio.pipelines.minibatch_training import MiniBatchConfig, train_minibatch
 from diffbio.reductions import fit_pca_reduction
+from datarax.core.element_batch import Element
 
 
 _DATA_PATH = os.environ.get("DIFFBIO_TS_CACHE", "/mnt/ssd2/Data/tabula_sapiens/ts_cached.npz")
@@ -63,9 +64,9 @@ def _stg_train_forward(
     model: _STGGateProbe, scaled: jnp.ndarray, *, pca_mean: jnp.ndarray, loadings: jnp.ndarray
 ) -> jnp.ndarray:
     """Noise-injected forward: gate genes stochastically, project, and return logits."""
-    gated = model.selector.apply({"features": scaled}, {}, None)[0]["features"]
+    gated = model.selector.apply(Element({"features": scaled})).data["features"]
     embedding = (gated - pca_mean) @ loadings
-    return model.probe.apply({"embeddings": embedding}, {}, None)[0]["logits"]
+    return model.probe.apply(Element({"embeddings": embedding})).data["logits"]
 
 
 def _stg_eval_forward(
@@ -74,7 +75,7 @@ def _stg_eval_forward(
     """Deterministic forward: gate by clip(mu, 0, 1), project, and return logits."""
     gate = jnp.clip(model.selector.mu[...], 0.0, 1.0)
     embedding = (scaled * gate[None, :] - pca_mean) @ loadings
-    return model.probe.apply({"embeddings": embedding}, {}, None)[0]["logits"]
+    return model.probe.apply(Element({"embeddings": embedding})).data["logits"]
 
 
 def _stg_l0_aux(model: _STGGateProbe, *, l0_lambda: float, sigma: float) -> jnp.ndarray:

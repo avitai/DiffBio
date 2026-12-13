@@ -22,8 +22,8 @@ from typing import Literal
 from flax import nnx
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
-from datarax.typing import Element
+from datarax.core.data_source import DataSourceModule, RecordIdentity
+from datarax.core.element_batch import Element
 
 from diffbio.sequences.dna import encode_dna_string
 from diffbio.sources._indexed_batch_source import IndexedBatchSourceMixin
@@ -84,6 +84,11 @@ class FastaSource(IndexedBatchSourceMixin, DataSourceModule):
     """
 
     # Annotate data storage for Flax NNX
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
+
     _sequence_names: list = nnx.data()
     _name_to_idx: dict = nnx.data()
 
@@ -156,15 +161,12 @@ class FastaSource(IndexedBatchSourceMixin, DataSourceModule):
             "sequence": sequence,
             "sequence_id": seq_name,
             "description": description,
-        }
-
-        metadata = {
             "idx": idx,
             "length": len(sequence_str),
             "file_path": str(self.config.file_path),
         }
 
-        return Element(data=data, state={}, metadata=metadata)  # pyright: ignore[reportArgumentType]
+        return Element(data=data, state={})
 
     def __len__(self) -> int:
         """Return the number of sequences in the source."""

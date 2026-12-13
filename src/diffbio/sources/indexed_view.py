@@ -15,8 +15,8 @@ from flax import nnx
 from substrax.rng import key_from
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
-from datarax.typing import Element
+from datarax.core.data_source import DataSourceModule, RecordIdentity
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,11 @@ class IndexedViewSource(DataSourceModule):
         rngs: Random number generators for shuffling
         name: Optional name for the module
     """
+
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
 
     def __init__(
         self,

@@ -19,6 +19,7 @@ from diffbio.operators.normalization.differentiable_pca import (
     robust_pca,
     safe_eigh,
 )
+from datarax.core.element_batch import Element
 
 
 # --- Fixtures -------------------------------------------------------------------
@@ -349,7 +350,7 @@ def test_operator_apply_is_vmap_batchable() -> None:
     operator = DifferentiablePCA(DifferentiablePCAConfig(n_components=5), rngs=nnx.Rngs(0))
 
     def one(features: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = operator.apply({"features": features}, {}, None)
+        output = operator.apply(Element({"features": features})).data
         return output["pca"]
 
     scores = jax.vmap(one)(batch)
@@ -363,7 +364,7 @@ def test_operator_is_nnx_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: DifferentiablePCA, feats: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = module.apply({"features": feats}, {}, None)
+        output = module.apply(Element({"features": feats})).data
         return output["pca"]
 
     scores = run(operator, features)
@@ -378,13 +379,13 @@ def test_operator_apply_returns_scores_and_flows_gradients() -> None:
     features = jnp.asarray(_well_separated_features(50, 20, seed=2))
     operator = DifferentiablePCA(DifferentiablePCAConfig(n_components=8), rngs=nnx.Rngs(0))
 
-    output, _, _ = operator.apply({"features": features}, {}, None)
+    output = operator.apply(Element({"features": features})).data
     assert output["pca"].shape == (50, 8)
     assert "explained_variance" in output
     assert "pca_components" in output
 
     def loss(feats: jnp.ndarray) -> jnp.ndarray:
-        result, _, _ = operator.apply({"features": feats}, {}, None)
+        result = operator.apply(Element({"features": feats})).data
         return jnp.sum(result["pca"] ** 2)
 
     grad = jax.grad(loss)(features)

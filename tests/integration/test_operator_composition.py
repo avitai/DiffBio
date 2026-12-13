@@ -24,7 +24,8 @@ Note on gradient tests:
 import jax
 import jax.numpy as jnp
 import pytest
-from datarax.typing import Batch, Element
+from datarax.core import batch_ops
+from datarax.core.element_batch import Element
 
 from diffbio.operators.alignment import SmoothSmithWaterman, SmithWatermanConfig
 from diffbio.operators.alignment.scoring import create_dna_scoring_matrix
@@ -59,17 +60,17 @@ class TestQualityFilterBatchProcessing:
             data = {"sequence": seq, "quality_scores": quality}
             state = {"processed": jnp.array(0)}
             elements.append(Element(data=data, state=state))
-        return Batch(elements)
+        return batch_ops.from_stacked(batch_ops.stack(elements))
 
     def test_apply_batch_processes_all_elements(self, quality_filter, sample_batch):
         """Test apply_batch processes entire batch."""
-        result_batch = quality_filter.apply_batch(sample_batch)
+        result_batch = quality_filter(sample_batch)
 
         # Verify batch structure preserved
         assert result_batch.batch_size == sample_batch.batch_size
 
         # Verify data transformed
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "sequence" in result_data
         assert result_data["sequence"].shape[0] == 4  # Batch size
 
@@ -78,7 +79,7 @@ class TestQualityFilterBatchProcessing:
         result_batch = quality_filter(sample_batch)
 
         assert result_batch.batch_size == sample_batch.batch_size
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "sequence" in result_data
 
 
@@ -107,7 +108,7 @@ class TestSmithWatermanBatchProcessing:
             data = {"seq1": seq1, "seq2": seq2}
             state = {"aligned": jnp.array(0)}
             elements.append(Element(data=data, state=state))
-        return Batch(elements)
+        return batch_ops.from_stacked(batch_ops.stack(elements))
 
     def test_apply_single_element(self, aligner):
         """Test apply() processes a single element correctly."""
@@ -116,7 +117,7 @@ class TestSmithWatermanBatchProcessing:
         data = {"seq1": seq1, "seq2": seq2}
         state = {"aligned": jnp.array(0)}
 
-        result_data, result_state, _ = aligner.apply(data, state, None)
+        result_data = aligner.apply(Element(data, state=state)).data
 
         assert "score" in result_data
         assert "alignment_matrix" in result_data
@@ -127,13 +128,13 @@ class TestSmithWatermanBatchProcessing:
 
     def test_apply_batch_alignment(self, aligner, sample_alignment_batch):
         """Test apply_batch() processes entire batch with dynamic output structure."""
-        result_batch = aligner.apply_batch(sample_alignment_batch)
+        result_batch = aligner(sample_alignment_batch)
 
         # Verify batch structure
         assert result_batch.batch_size == 4
 
         # Verify output contains new keys
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "score" in result_data
         assert "alignment_matrix" in result_data
         assert "soft_alignment" in result_data
@@ -153,7 +154,7 @@ class TestSmithWatermanBatchProcessing:
         result_batch = aligner(sample_alignment_batch)
 
         assert result_batch.batch_size == 4
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "score" in result_data
 
 
@@ -193,7 +194,7 @@ class TestPileupBatchProcessing:
             state = {"coverage": jnp.array(0.0)}
             elements.append(Element(data=data, state=state))
 
-        return Batch(elements)
+        return batch_ops.from_stacked(batch_ops.stack(elements))
 
     def test_apply_single_element(self, pileup):
         """Test apply() processes a single element correctly."""
@@ -208,7 +209,7 @@ class TestPileupBatchProcessing:
         data = {"reads": reads, "positions": positions, "quality": quality}
         state = {"coverage": jnp.array(0.0)}
 
-        result_data, result_state, _ = pileup.apply(data, state, None)
+        result_data = pileup.apply(Element(data, state=state)).data
 
         assert "pileup" in result_data
         assert "reads" in result_data  # Input preserved
@@ -218,13 +219,13 @@ class TestPileupBatchProcessing:
 
     def test_apply_batch_pileup(self, pileup, sample_reads_batch):
         """Test apply_batch() processes entire batch with dynamic output structure."""
-        result_batch = pileup.apply_batch(sample_reads_batch)
+        result_batch = pileup(sample_reads_batch)
 
         # Verify batch structure
         assert result_batch.batch_size == 3
 
         # Verify output contains new keys
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "pileup" in result_data
         # Input keys preserved
         assert "reads" in result_data
@@ -239,13 +240,13 @@ class TestPileupBatchProcessing:
         result_batch = pileup(sample_reads_batch)
 
         assert result_batch.batch_size == 3
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "pileup" in result_data
 
     def test_pileup_output_is_valid_distribution(self, pileup, sample_reads_batch):
         """Test pileup outputs are valid probability distributions."""
-        result_batch = pileup.apply_batch(sample_reads_batch)
-        result_data = result_batch.data.get_value()
+        result_batch = pileup(sample_reads_batch)
+        result_data = result_batch.data
         batched_pileup = result_data["pileup"]
 
         # Each position should sum to 1 (valid probability distribution)
@@ -283,7 +284,7 @@ class TestClassifierBatchProcessing:
             state = {"variant_called": jnp.array(0)}
             elements.append(Element(data=data, state=state))
 
-        return Batch(elements)
+        return batch_ops.from_stacked(batch_ops.stack(elements))
 
     def test_apply_single_element(self, classifier):
         """Test apply() processes a single element correctly."""
@@ -294,7 +295,7 @@ class TestClassifierBatchProcessing:
         data = {"pileup_window": window}
         state = {"variant_called": jnp.array(0)}
 
-        result_data, _, _ = classifier.apply(data, state, None)
+        result_data = classifier.apply(Element(data, state=state)).data
 
         assert "logits" in result_data
         assert "probabilities" in result_data
@@ -303,13 +304,13 @@ class TestClassifierBatchProcessing:
 
     def test_apply_batch_classification(self, classifier, sample_pileup_batch):
         """Test apply_batch() processes entire batch with dynamic output structure."""
-        result_batch = classifier.apply_batch(sample_pileup_batch)
+        result_batch = classifier(sample_pileup_batch)
 
         # Verify batch structure
         assert result_batch.batch_size == 4
 
         # Verify output contains new keys
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "logits" in result_data
         assert "probabilities" in result_data
         # Input key preserved
@@ -324,13 +325,13 @@ class TestClassifierBatchProcessing:
         result_batch = classifier(sample_pileup_batch)
 
         assert result_batch.batch_size == 4
-        result_data = result_batch.data.get_value()
+        result_data = result_batch.data
         assert "logits" in result_data
 
     def test_probabilities_are_valid(self, classifier, sample_pileup_batch):
         """Test classifier outputs valid probability distributions."""
-        result_batch = classifier.apply_batch(sample_pileup_batch)
-        result_data = result_batch.data.get_value()
+        result_batch = classifier(sample_pileup_batch)
+        result_data = result_batch.data
         batched_probs = result_data["probabilities"]
 
         # Each prediction should sum to 1
@@ -358,7 +359,7 @@ class TestOperatorComposition:
         quality = jnp.array([30.0, 28.0, 26.0, 24.0, 22.0, 20.0, 18.0, 40.0])
         data = {"sequence": seq, "quality_scores": quality}
         state = {"processed": jnp.array(0)}
-        batch = Batch([Element(data=data, state=state)])
+        batch = batch_ops.from_stacked(batch_ops.stack([Element(data=data, state=state)]))
 
         # Apply sequentially
         result1 = filter1(batch)
@@ -366,8 +367,8 @@ class TestOperatorComposition:
 
         # Verify double filtering reduces signal more
         original_sum = jnp.sum(seq)
-        result1_data = result1.data.get_value()
-        result2_data = result2.data.get_value()
+        result1_data = result1.data
+        result2_data = result2.data
         result1_sum = jnp.sum(result1_data["sequence"])
         result2_sum = jnp.sum(result2_data["sequence"])
 
@@ -394,8 +395,8 @@ class TestOperatorComposition:
         state = {"aligned": jnp.array(0)}
 
         # Apply both aligners using apply() directly
-        result_sharp, _, _ = aligner_sharp.apply(data, state, None)
-        result_smooth, _, _ = aligner_smooth.apply(data, state, None)
+        result_sharp = aligner_sharp.apply(Element(data, state=state)).data
+        result_smooth = aligner_smooth.apply(Element(data, state=state)).data
 
         # Different temperatures should give different soft alignments
         sharp_align = result_sharp["soft_alignment"]
@@ -425,7 +426,7 @@ class TestGradientFlowThroughPipelines:
 
         def loss_fn(sequence):
             data = {"sequence": sequence, "quality_scores": quality}
-            result_data, _, _ = filter_op.apply(data, {}, None)
+            result_data = filter_op.apply(Element(data)).data
             return jnp.sum(result_data["sequence"])
 
         grad = jax.grad(loss_fn)(seq)
@@ -446,7 +447,7 @@ class TestGradientFlowThroughPipelines:
 
         def loss_fn(s1):
             data = {"seq1": s1, "seq2": seq2}
-            result_data, _, _ = aligner.apply(data, {}, None)
+            result_data = aligner.apply(Element(data)).data
             return result_data["score"]
 
         grad = jax.grad(loss_fn)(seq1)
@@ -467,7 +468,7 @@ class TestGradientFlowThroughPipelines:
 
         def loss_fn(window):
             data = {"pileup_window": window}
-            result_data, _, _ = classifier.apply(data, {}, None)
+            result_data = classifier.apply(Element(data)).data
             return jnp.sum(result_data["logits"])
 
         grad = jax.grad(loss_fn)(pileup_window)
@@ -490,7 +491,7 @@ class TestGradientFlowThroughPipelines:
 
         def loss_fn(r):
             data = {"reads": r, "positions": positions, "quality": quality}
-            result_data, _, _ = pileup.apply(data, {}, None)
+            result_data = pileup.apply(Element(data)).data
             return jnp.sum(result_data["pileup"])
 
         grad = jax.grad(loss_fn)(reads)
@@ -518,11 +519,11 @@ class TestGradientFlowThroughPipelines:
         def loss_fn(r):
             # Step 1: Generate pileup
             pileup_data = {"reads": r, "positions": positions, "quality": quality}
-            pileup_result, _, _ = pileup_op.apply(pileup_data, {}, None)
+            pileup_result = pileup_op.apply(Element(pileup_data)).data
 
             # Step 2: Classify (pileup is the window)
             classifier_data = {"pileup_window": pileup_result["pileup"]}
-            classifier_result, _, _ = classifier.apply(classifier_data, {}, None)
+            classifier_result = classifier.apply(Element(classifier_data)).data
 
             return jnp.sum(classifier_result["logits"])
 
@@ -547,7 +548,7 @@ class TestOperatorModuleInterface:
         # Test apply with correct signature
         data = {"sequence": jnp.ones((4, 4)), "quality_scores": jnp.ones(4) * 30}
         state = {}
-        result_data, result_state, result_metadata = op.apply(data, state, None)
+        result_data = op.apply(Element(data, state=state)).data
 
         assert "sequence" in result_data
 
@@ -561,7 +562,7 @@ class TestOperatorModuleInterface:
 
         data = {"seq1": jnp.ones((4, 4)), "seq2": jnp.ones((4, 4))}
         state = {}
-        result_data, result_state, result_metadata = op.apply(data, state, None)
+        result_data = op.apply(Element(data, state=state)).data
 
         assert "score" in result_data
         assert "alignment_matrix" in result_data
@@ -584,7 +585,7 @@ class TestOperatorModuleInterface:
             "quality": jnp.ones((5, 10)) * 30,
         }
         state = {}
-        result_data, _, _ = op.apply(data, state, None)
+        result_data = op.apply(Element(data, state=state)).data
 
         assert "pileup" in result_data
 
@@ -598,7 +599,7 @@ class TestOperatorModuleInterface:
 
         data = {"pileup_window": jnp.ones((5, 4)) / 4}
         state = {}
-        result_data, result_state, result_metadata = op.apply(data, state, None)
+        result_data = op.apply(Element(data, state=state)).data
 
         assert "logits" in result_data
         assert "probabilities" in result_data

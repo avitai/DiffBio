@@ -28,7 +28,7 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.constants import DISTANCE_MASK_SENTINEL
 
@@ -37,6 +37,7 @@ from diffbio.core.graph_utils import (
     compute_pairwise_distances,
     symmetrize_graph,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -236,24 +237,20 @@ class DifferentiablePseudotime(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply pseudotime computation to cell embeddings.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"embeddings"``: Cell embeddings ``(n_cells, n_features)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - ``"pseudotime"``: Pseudotime values ``(n_cells,)``
@@ -265,6 +262,7 @@ class DifferentiablePseudotime(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         embeddings = data["embeddings"]
 
         # Build transition matrix
@@ -284,7 +282,7 @@ class DifferentiablePseudotime(OperatorModule):
             "transition_matrix": transition,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 # ---------------------------------------------------------------------------
@@ -402,27 +400,23 @@ class DifferentiableFateProbability(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply fate probability estimation.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"transition_matrix"``: Markov transition matrix
                   ``(n_cells, n_cells)``
                 - ``"terminal_states"``: Indices of terminal states
                   ``(n_terminal,)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - ``"fate_probabilities"``: Absorption probabilities
@@ -432,6 +426,7 @@ class DifferentiableFateProbability(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         transition_matrix = data["transition_matrix"]
         terminal_states = data["terminal_states"]
 
@@ -445,4 +440,4 @@ class DifferentiableFateProbability(OperatorModule):
             "macrostates": macrostates,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

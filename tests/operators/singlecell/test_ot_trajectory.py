@@ -14,6 +14,7 @@ from diffbio.operators.singlecell.ot_trajectory import (
     DifferentiableOTTrajectory,
     OTTrajectoryConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # ---------------------------------------------------------------------------
@@ -43,7 +44,7 @@ def small_config() -> OTTrajectoryConfig:
     return OTTrajectoryConfig(
         n_genes=N_GENES,
         sinkhorn_epsilon=0.1,
-        sinkhorn_iters=50,
+        sinkhorn_iters=200,
         growth_rate_regularization=1.0,
         interpolation_time=0.5,
     )
@@ -115,7 +116,7 @@ class TestOTTrajectory:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Apply should return transport_plan, growth_rates, interpolated_counts."""
-        result, state, metadata = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
 
         assert "transport_plan" in result
         assert "growth_rates" in result
@@ -130,7 +131,7 @@ class TestOTTrajectory:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Output arrays should have correct shapes."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
 
         assert result["transport_plan"].shape == (N_CELLS_T1, N_CELLS_T2)
         assert result["growth_rates"].shape == (N_CELLS_T1,)
@@ -142,7 +143,7 @@ class TestOTTrajectory:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Transport plan entries should be non-negative."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
         assert jnp.all(result["transport_plan"] >= 0.0)
 
     def test_growth_rates_positive(
@@ -151,7 +152,7 @@ class TestOTTrajectory:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Growth rates should be strictly positive."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
         assert jnp.all(result["growth_rates"] > 0.0)
 
     def test_growth_rates_mean_near_one(
@@ -160,7 +161,7 @@ class TestOTTrajectory:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Growth rates should be normalized to have mean approximately 1."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
         mean_growth = jnp.mean(result["growth_rates"])
         assert jnp.abs(mean_growth - 1.0) < 0.1
 
@@ -170,7 +171,7 @@ class TestOTTrajectory:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Interpolated counts should contain only finite values."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
         assert jnp.all(jnp.isfinite(result["interpolated_counts"]))
 
     def test_state_and_metadata_passthrough(
@@ -178,12 +179,10 @@ class TestOTTrajectory:
         operator: DifferentiableOTTrajectory,
         sample_data: dict[str, jax.Array],
     ) -> None:
-        """State and metadata should be passed through unchanged."""
+        """Element state should be passed through unchanged."""
         input_state = {"some_state": 42}
-        input_meta = {"some_meta": "value"}
-        _, state, metadata = operator.apply(sample_data, input_state, input_meta)
-        assert state == input_state
-        assert metadata == input_meta
+        out = operator.apply(Element(sample_data, state=input_state))
+        assert out.state == input_state
 
 
 # ===========================================================================
@@ -200,7 +199,7 @@ class TestTransportPlan:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Row sums of the transport plan should approximate uniform source marginal."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
         plan = result["transport_plan"]
         row_sums = jnp.sum(plan, axis=1)
         expected = 1.0 / N_CELLS_T1
@@ -213,7 +212,7 @@ class TestTransportPlan:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Column sums should approximate uniform target marginal."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
         plan = result["transport_plan"]
         col_sums = jnp.sum(plan, axis=0)
         expected = 1.0 / N_CELLS_T2
@@ -225,7 +224,7 @@ class TestTransportPlan:
         sample_data: dict[str, jax.Array],
     ) -> None:
         """Total mass of the transport plan should be approximately 1."""
-        result, _, _ = operator.apply(sample_data, {}, None)
+        result = operator.apply(Element(sample_data)).data
         total = jnp.sum(result["transport_plan"])
         assert jnp.abs(total - 1.0) < 0.05
 
@@ -249,7 +248,7 @@ class TestGradientFlow:
 
         def loss_fn(t1: jax.Array) -> jax.Array:
             data = {"counts_t1": t1, "counts_t2": counts_t2}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return jnp.sum(result["transport_plan"])
 
         grad = jax.grad(loss_fn)(counts_t1)
@@ -268,7 +267,7 @@ class TestGradientFlow:
 
         def loss_fn(t1: jax.Array) -> jax.Array:
             data = {"counts_t1": t1, "counts_t2": counts_t2}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return jnp.sum(result["growth_rates"])
 
         grad = jax.grad(loss_fn)(counts_t1)
@@ -287,7 +286,7 @@ class TestGradientFlow:
 
         def loss_fn(t1: jax.Array) -> jax.Array:
             data = {"counts_t1": t1, "counts_t2": counts_t2}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return jnp.sum(result["interpolated_counts"])
 
         grad = jax.grad(loss_fn)(counts_t1)
@@ -313,9 +312,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def run(data: dict[str, jax.Array]) -> tuple:
-            return operator.apply(data, {}, None)
+            return operator.apply(Element(data))
 
-        result, _, _ = run(sample_data)
+        result = (run(sample_data)).data
+
         assert result["transport_plan"].shape == (N_CELLS_T1, N_CELLS_T2)
         assert jnp.all(jnp.isfinite(result["transport_plan"]))
 
@@ -332,7 +332,7 @@ class TestJITCompatibility:
         def grad_fn(t1: jax.Array) -> jax.Array:
             def loss(x: jax.Array) -> jax.Array:
                 data = {"counts_t1": x, "counts_t2": counts_t2}
-                result, _, _ = operator.apply(data, {}, None)
+                result = operator.apply(Element(data)).data
                 return jnp.sum(result["interpolated_counts"])
 
             return jax.grad(loss)(t1)
@@ -352,7 +352,7 @@ class TestEdgeCases:
     def test_equal_size_timepoints(self) -> None:
         """Operator should work when t1 and t2 have the same number of cells."""
         n = 15
-        config = OTTrajectoryConfig(n_genes=N_GENES, sinkhorn_iters=50)
+        config = OTTrajectoryConfig(n_genes=N_GENES, sinkhorn_iters=200)
         op = DifferentiableOTTrajectory(config, rngs=nnx.Rngs(0))
 
         key = jax.random.key(99)
@@ -362,7 +362,7 @@ class TestEdgeCases:
             "counts_t2": jnp.abs(jax.random.normal(k2, (n, N_GENES))),
         }
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["transport_plan"].shape == (n, n)
         assert result["growth_rates"].shape == (n,)
         assert result["interpolated_counts"].shape == (n, N_GENES)
@@ -370,7 +370,7 @@ class TestEdgeCases:
 
     def test_single_cell_at_t1(self) -> None:
         """Operator should handle a single cell at timepoint 1."""
-        config = OTTrajectoryConfig(n_genes=N_GENES, sinkhorn_iters=50)
+        config = OTTrajectoryConfig(n_genes=N_GENES, sinkhorn_iters=200)
         op = DifferentiableOTTrajectory(config, rngs=nnx.Rngs(0))
 
         key = jax.random.key(77)
@@ -381,7 +381,7 @@ class TestEdgeCases:
             "counts_t2": jnp.abs(jax.random.normal(k2, (n2, N_GENES))),
         }
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["transport_plan"].shape == (1, n2)
         assert result["growth_rates"].shape == (1,)
         assert result["interpolated_counts"].shape == (1, N_GENES)
@@ -390,9 +390,11 @@ class TestEdgeCases:
     def test_custom_interpolation_time(self) -> None:
         """Custom interpolation time should produce different results from default."""
         config_early = OTTrajectoryConfig(
-            n_genes=N_GENES, sinkhorn_iters=50, interpolation_time=0.1
+            n_genes=N_GENES, sinkhorn_iters=200, interpolation_time=0.1
         )
-        config_late = OTTrajectoryConfig(n_genes=N_GENES, sinkhorn_iters=50, interpolation_time=0.9)
+        config_late = OTTrajectoryConfig(
+            n_genes=N_GENES, sinkhorn_iters=200, interpolation_time=0.9
+        )
         op_early = DifferentiableOTTrajectory(config_early, rngs=nnx.Rngs(0))
         op_late = DifferentiableOTTrajectory(config_late, rngs=nnx.Rngs(1))
 
@@ -403,8 +405,8 @@ class TestEdgeCases:
             "counts_t2": jnp.abs(jax.random.normal(k2, (12, N_GENES))),
         }
 
-        result_early, _, _ = op_early.apply(data, {}, None)
-        result_late, _, _ = op_late.apply(data, {}, None)
+        result_early = op_early.apply(Element(data)).data
+        result_late = op_late.apply(Element(data)).data
 
         # Different interpolation times should give different interpolated counts
         assert not jnp.allclose(

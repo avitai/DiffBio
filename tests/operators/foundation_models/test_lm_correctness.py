@@ -20,6 +20,7 @@ from diffbio.operators.foundation_models.transformer_encoder import (
     TransformerSequenceEncoder,
     TransformerSequenceEncoderConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # ------------------------------------------------------------------
@@ -57,7 +58,7 @@ def _test_transformer(
     encoder = TransformerSequenceEncoder(config, rngs=rngs)
 
     data = {"sequence": sequences}
-    result, _, _ = encoder.apply(data, {}, None)
+    result = encoder.apply(Element(data)).data
 
     embeddings = result["embeddings"]
     token_embeddings = result["token_embeddings"]
@@ -106,7 +107,7 @@ def _test_foundation_model(
 
     gene_ids = jnp.arange(n_genes)
     data = {"counts": counts, "gene_ids": gene_ids}
-    result, _, _ = model.apply(data, {}, None)
+    result = model.apply(Element(data)).data
 
     embeddings = result["embeddings"]
     token_embeddings = result["token_embeddings"]

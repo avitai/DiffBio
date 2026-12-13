@@ -16,6 +16,7 @@ from diffbio.operators.singlecell.simulation import (
     DifferentiableSimulator,
     SimulationConfig,
 )
+from datarax.core.element_batch import Element
 
 N_CELLS = 50
 N_GENES = 30
@@ -43,11 +44,11 @@ def simulator(default_config: SimulationConfig, rngs: nnx.Rngs) -> Differentiabl
 @pytest.fixture
 def sample_output(
     simulator: DifferentiableSimulator,
-) -> tuple[dict, dict, dict[str, Any] | None]:
+) -> Element:
     """Provide a sample apply() output for reuse."""
     rng = jax.random.key(99)
     key = rng
-    return simulator.apply({}, {}, None, key=key)
+    return simulator.apply(Element({}), key=key)
 
 
 class TestSimulationConfig:
@@ -117,73 +118,71 @@ class TestDifferentiableSimulator:
 
     def test_output_keys(self, sample_output: tuple) -> None:
         """Test that apply returns all expected output keys."""
-        result, _, _ = sample_output
+        result = sample_output.data
         expected_keys = {"counts", "group_labels", "batch_labels", "gene_means", "de_mask"}
         assert expected_keys.issubset(set(result.keys()))
 
     def test_counts_shape(self, sample_output: tuple) -> None:
         """Test that counts have shape (n_cells, n_genes)."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert result["counts"].shape == (N_CELLS, N_GENES)
 
     def test_group_labels_shape(self, sample_output: tuple) -> None:
         """Test that group_labels have shape (n_cells,)."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert result["group_labels"].shape == (N_CELLS,)
 
     def test_batch_labels_shape(self, sample_output: tuple) -> None:
         """Test that batch_labels have shape (n_cells,)."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert result["batch_labels"].shape == (N_CELLS,)
 
     def test_gene_means_shape(self, sample_output: tuple) -> None:
         """Test that gene_means have shape (n_genes,)."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert result["gene_means"].shape == (N_GENES,)
 
     def test_de_mask_shape(self, sample_output: tuple) -> None:
         """Test that de_mask has shape (n_groups, n_genes)."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert result["de_mask"].shape == (N_GROUPS, N_GENES)
 
     def test_counts_non_negative(self, sample_output: tuple) -> None:
         """All simulated counts must be non-negative."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert jnp.all(result["counts"] >= 0.0)
 
     def test_counts_finite(self, sample_output: tuple) -> None:
         """All simulated counts must be finite."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert jnp.all(jnp.isfinite(result["counts"]))
 
     def test_group_labels_valid(self, sample_output: tuple) -> None:
         """Group labels must be in [0, n_groups)."""
-        result, _, _ = sample_output
+        result = sample_output.data
         labels = result["group_labels"]
         assert jnp.all(labels >= 0)
         assert jnp.all(labels < N_GROUPS)
 
     def test_batch_labels_valid(self, sample_output: tuple) -> None:
         """Batch labels must be in [0, n_batches)."""
-        result, _, _ = sample_output
+        result = sample_output.data
         labels = result["batch_labels"]
         assert jnp.all(labels >= 0)
         assert jnp.all(labels < N_BATCHES)
 
     def test_gene_means_positive(self, sample_output: tuple) -> None:
         """Gene means must be strictly positive."""
-        result, _, _ = sample_output
+        result = sample_output.data
         assert jnp.all(result["gene_means"] > 0.0)
 
     def test_state_and_metadata_passthrough(self, simulator: DifferentiableSimulator) -> None:
-        """State and metadata should pass through unchanged."""
+        """Element state should pass through unchanged."""
         rng = jax.random.key(0)
         rp = rng
         in_state = {"key": "value"}
-        in_meta = {"info": 42}
-        _, out_state, out_meta = simulator.apply({}, in_state, in_meta, key=rp)
-        assert out_state is in_state
-        assert out_meta is in_meta
+        out = simulator.apply(Element({}, state=in_state), key=rp)
+        assert out.state is in_state
 
 
 class TestDEGroups:
@@ -203,7 +202,7 @@ class TestDEGroups:
         sim = DifferentiableSimulator(config, rngs=rngs)
         rng = jax.random.key(7)
         rp = rng
-        result, _, _ = sim.apply({}, {}, None, key=rp)
+        result = sim.apply(Element({}), key=rp).data
 
         de_mask = result["de_mask"]
         # At least some genes should be DE (marked in de_mask)
@@ -212,7 +211,7 @@ class TestDEGroups:
 
     def test_de_mask_binary(self, sample_output: tuple) -> None:
         """DE mask should contain values in [0, 1]."""
-        result, _, _ = sample_output
+        result = sample_output.data
         de_mask = result["de_mask"]
         assert jnp.all(de_mask >= 0.0)
         assert jnp.all(de_mask <= 1.0)
@@ -231,7 +230,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableSimulator) -> jax.Array:
-            result, _, _ = model.apply({}, {}, None, key=rp)
+            result = model.apply(Element({}), key=rp).data
             return jnp.mean(result["counts"])
 
         loss, grads = loss_fn(sim)
@@ -255,7 +254,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableSimulator) -> jax.Array:
-            result, _, _ = model.apply({}, {}, None, key=rp)
+            result = model.apply(Element({}), key=rp).data
             return jnp.mean(result["counts"])
 
         loss, grads = loss_fn(sim)
@@ -275,9 +274,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data: dict, state: dict) -> tuple[dict, dict, dict[str, Any] | None]:
-            return simulator.apply(data, state, None, key=rp)
+            return simulator.apply(Element(data, state=state), key=rp)
 
-        result, _, _ = jit_apply({}, {})
+        result = (jit_apply({}, {})).data
+
         assert result["counts"].shape == (N_CELLS, N_GENES)
         assert jnp.all(jnp.isfinite(result["counts"]))
 
@@ -290,7 +290,7 @@ class TestJITCompatibility:
         @jax.jit
         @nnx.value_and_grad
         def jit_loss(model: DifferentiableSimulator) -> jax.Array:
-            result, _, _ = model.apply({}, {}, None, key=rp)
+            result = model.apply(Element({}), key=rp).data
             return jnp.mean(result["counts"])
 
         loss, grads = jit_loss(sim)
@@ -312,7 +312,7 @@ class TestEdgeCases:
         sim = DifferentiableSimulator(config, rngs=rngs)
         rng = jax.random.key(0)
         rp = rng
-        result, _, _ = sim.apply({}, {}, None, key=rp)
+        result = sim.apply(Element({}), key=rp).data
 
         assert result["counts"].shape == (N_CELLS, N_GENES)
         assert jnp.all(result["counts"] >= 0.0)
@@ -330,7 +330,7 @@ class TestEdgeCases:
         sim = DifferentiableSimulator(config, rngs=rngs)
         rng = jax.random.key(0)
         rp = rng
-        result, _, _ = sim.apply({}, {}, None, key=rp)
+        result = sim.apply(Element({}), key=rp).data
 
         # All cells belong to batch 0
         assert jnp.all(result["batch_labels"] == 0)
@@ -347,7 +347,7 @@ class TestEdgeCases:
         sim = DifferentiableSimulator(config, rngs=rngs)
         rng = jax.random.key(0)
         rp = rng
-        result, _, _ = sim.apply({}, {}, None, key=rp)
+        result = sim.apply(Element({}), key=rp).data
 
         labels = result["batch_labels"]
         assert jnp.all(labels >= 0)
@@ -358,6 +358,6 @@ class TestEdgeCases:
         rng = jax.random.key(0)
         rp = rng
         input_data = {"extra_key": jnp.array(42.0)}
-        result, _, _ = simulator.apply(input_data, {}, None, key=rp)
+        result = simulator.apply(Element(input_data), key=rp).data
         assert "extra_key" in result
         assert result["extra_key"] == 42.0

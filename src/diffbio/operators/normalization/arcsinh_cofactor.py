@@ -25,6 +25,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 _DEFAULT_COFACTOR = 5.0
 
@@ -115,18 +116,15 @@ class ArcsinhCofactor(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Transform ``data["intensities"]`` and add ``"transformed"`` to the output.
 
         Args:
-            data: Dictionary containing ``"intensities"`` ``(n_channels,)`` for one cell.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"intensities"``
+                ``(n_channels,)`` for one cell.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -134,6 +132,7 @@ class ArcsinhCofactor(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` where ``output_data`` adds the
             ``"transformed"`` arcsinh-cofactor intensities.
         """
+        data = element.data
         del key, stats
         config: ArcsinhCofactorConfig = self.config
         cofactor = jax.nn.softplus(self.raw_cofactor[...])
@@ -141,4 +140,4 @@ class ArcsinhCofactor(OperatorModule):
             cofactor = jax.lax.stop_gradient(cofactor)
         transformed = arcsinh_transform(data["intensities"], cofactor)
         output_data = {**data, "transformed": transformed}
-        return output_data, state, metadata
+        return element.replace(data=output_data)

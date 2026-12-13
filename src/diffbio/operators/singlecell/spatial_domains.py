@@ -34,7 +34,7 @@ import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.constants import DISTANCE_MASK_SENTINEL, EPSILON
 from diffbio.core.base_operators import GraphOperator
@@ -45,6 +45,7 @@ from diffbio.core.graph_utils import (
     compute_pairwise_distances,
 )
 from diffbio.core.optimal_transport import SinkhornLayer
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -371,25 +372,21 @@ class DifferentiableSpatialDomain(GraphOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply spatial domain identification to spatial transcriptomics data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"spatial_coords"``: Spatial coordinates ``(n_cells, 2)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains all original keys plus:
 
                     - ``"domain_assignments"``: Soft domain probabilities
@@ -399,6 +396,7 @@ class DifferentiableSpatialDomain(GraphOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts: Float[Array, "n_cells n_genes"] = data["counts"]
         spatial_coords: Float[Array, "n_cells 2"] = data["spatial_coords"]
 
@@ -432,7 +430,7 @@ class DifferentiableSpatialDomain(GraphOperator):
             "spatial_embeddings": embeddings,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 # =============================================================================
@@ -588,27 +586,23 @@ class DifferentiablePASTEAlignment(GraphOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply PASTE-style alignment between two spatial transcriptomics slices.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"slice1_counts"``: Expression matrix for slice 1 ``(n1, g)``
                 - ``"slice2_counts"``: Expression matrix for slice 2 ``(n2, g)``
                 - ``"slice1_coords"``: Spatial coordinates for slice 1 ``(n1, 2)``
                 - ``"slice2_coords"``: Spatial coordinates for slice 2 ``(n2, 2)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains all original keys plus:
 
                     - ``"transport_plan"``: OT plan ``(n1, n2)``
@@ -616,6 +610,7 @@ class DifferentiablePASTEAlignment(GraphOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts1: Float[Array, "n1 g"] = data["slice1_counts"]
         counts2: Float[Array, "n2 g"] = data["slice2_counts"]
         coords1: Float[Array, "n1 2"] = data["slice1_coords"]
@@ -665,4 +660,4 @@ class DifferentiablePASTEAlignment(GraphOperator):
             "aligned_coords": aligned_coords,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

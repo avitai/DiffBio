@@ -27,6 +27,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 _DEFAULT_GAP_EPS = 1.0e-6
 _DEFAULT_JITTER = 1.0e-8
@@ -194,18 +195,15 @@ class DifferentiablePCA(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Project ``data["features"]`` onto its leading principal components.
 
         Args:
-            data: Dictionary containing ``"features"`` ``(n_cells, n_genes)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"features"`` ``(n_cells,
+                n_genes)``.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -214,6 +212,7 @@ class DifferentiablePCA(OperatorModule):
             ``"pca"`` scores, ``"pca_components"`` loadings, and
             ``"explained_variance"``.
         """
+        data = element.data
         del key, stats
         config: DifferentiablePCAConfig = self.config
         scores, components, explained_variance = robust_pca(
@@ -228,4 +227,4 @@ class DifferentiablePCA(OperatorModule):
             "pca_components": components,
             "explained_variance": explained_variance,
         }
-        return output_data, state, metadata
+        return element.replace(data=output_data)

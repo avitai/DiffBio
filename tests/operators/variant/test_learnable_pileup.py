@@ -20,6 +20,7 @@ from diffbio.operators.variant.deepvariant_pileup import (
     DeepVariantStylePileup,
 )
 from diffbio.operators.variant.learnable_pileup import LearnablePileup
+from datarax.core.element_batch import Element
 
 
 def _sample_data(num_reads: int = 12, read_length: int = 20, window_size: int = 60):
@@ -60,8 +61,8 @@ def test_init_reproduces_frozen_pileup_all_channels() -> None:
     frozen = DeepVariantStylePileup(config, rngs=nnx.Rngs(0))
     learnable = LearnablePileup(config, rngs=nnx.Rngs(0))
 
-    frozen_image = frozen.apply(data, {}, None)[0]["pileup_image"]
-    learnable_image = learnable.apply(data, {}, None)[0]["pileup_image"]
+    frozen_image = frozen.apply(Element(data)).data["pileup_image"]
+    learnable_image = learnable.apply(Element(data)).data["pileup_image"]
 
     np.testing.assert_allclose(np.asarray(learnable_image), np.asarray(frozen_image), atol=1e-5)
 
@@ -81,12 +82,12 @@ def test_init_reproduces_frozen_pileup_all_channels() -> None:
 def test_init_reproduces_frozen_per_channel_subset(channels) -> None:
     config = _config(channels=channels)
     data = _sample_data(window_size=config.window_size)
-    frozen_image = DeepVariantStylePileup(config, rngs=nnx.Rngs(1)).apply(data, {}, None)[0][
-        "pileup_image"
-    ]
-    learnable_image = LearnablePileup(config, rngs=nnx.Rngs(1)).apply(data, {}, None)[0][
-        "pileup_image"
-    ]
+    frozen_image = (
+        DeepVariantStylePileup(config, rngs=nnx.Rngs(1)).apply(Element(data)).data["pileup_image"]
+    )
+    learnable_image = (
+        LearnablePileup(config, rngs=nnx.Rngs(1)).apply(Element(data)).data["pileup_image"]
+    )
     np.testing.assert_allclose(np.asarray(learnable_image), np.asarray(frozen_image), atol=1e-5)
 
 
@@ -113,7 +114,7 @@ def test_output_shape_and_channels() -> None:
     config = _config()
     learnable = LearnablePileup(config, rngs=nnx.Rngs(0))
     assert learnable.num_channels == 9
-    result = learnable.apply(_sample_data(window_size=config.window_size), {}, None)[0]
+    result = learnable.apply(Element(_sample_data(window_size=config.window_size))).data
     assert result["pileup_image"].shape == (config.max_reads, config.window_size, 9)
     assert bool(jnp.all(jnp.isfinite(result["pileup_image"])))
 
@@ -121,7 +122,7 @@ def test_output_shape_and_channels() -> None:
 def test_preserves_input_data() -> None:
     config = _config()
     data = _sample_data(window_size=config.window_size)
-    result = LearnablePileup(config, rngs=nnx.Rngs(0)).apply(data, {}, None)[0]
+    result = LearnablePileup(config, rngs=nnx.Rngs(0)).apply(Element(data)).data
     assert "reads" in result and "reference" in result
     assert jnp.array_equal(result["reads"], data["reads"])
 
@@ -144,7 +145,7 @@ def test_gradient_flows_to_all_encoding_params() -> None:
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        image = model.apply(data, {}, None)[0]["pileup_image"]
+        image = model.apply(Element(data)).data["pileup_image"]
         # Square so the mismatch-channel gradient does not vanish at the frozen values.
         return jnp.sum(image**2)
 
@@ -158,19 +159,19 @@ def test_gradient_flows_to_all_encoding_params() -> None:
 def test_training_step_changes_pileup_away_from_frozen() -> None:
     config = _config()
     data = _sample_data(window_size=config.window_size)
-    frozen_image = DeepVariantStylePileup(config, rngs=nnx.Rngs(0)).apply(data, {}, None)[0][
-        "pileup_image"
-    ]
+    frozen_image = (
+        DeepVariantStylePileup(config, rngs=nnx.Rngs(0)).apply(Element(data)).data["pileup_image"]
+    )
     learnable = LearnablePileup(config, rngs=nnx.Rngs(0))
     graphdef, params, rest = nnx.split(learnable, nnx.Param, ...)
 
     def loss(param_state: nnx.State) -> jnp.ndarray:
         model = nnx.merge(graphdef, param_state, rest)
-        return jnp.sum(model.apply(data, {}, None)[0]["pileup_image"] ** 2)
+        return jnp.sum(model.apply(Element(data)).data["pileup_image"] ** 2)
 
     grads = jax.grad(loss)(params)
     updated = jax.tree.map(lambda p, g: p + 0.1 * g, params, grads)
-    moved_image = nnx.merge(graphdef, updated, rest).apply(data, {}, None)[0]["pileup_image"]
+    moved_image = nnx.merge(graphdef, updated, rest).apply(Element(data)).data["pileup_image"]
     # after one gradient step the encoding no longer matches the frozen baseline.
     assert float(jnp.linalg.norm(moved_image - frozen_image)) > 0.0
 
@@ -185,7 +186,7 @@ def test_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: LearnablePileup, batch: dict) -> jnp.ndarray:
-        return module.apply(batch, {}, None)[0]["pileup_image"]
+        return module.apply(Element(batch)).data["pileup_image"]
 
     image = run(learnable, data)
     assert image.shape == (config.max_reads, config.window_size, 9)
@@ -198,7 +199,7 @@ def test_differentiable_through_reads() -> None:
     learnable = LearnablePileup(config, rngs=nnx.Rngs(0))
 
     def loss_fn(reads: jnp.ndarray) -> jnp.ndarray:
-        result = learnable.apply({**data, "reads": reads}, {}, None)[0]
+        result = learnable.apply(Element({**data, "reads": reads})).data
         return jnp.sum(result["pileup_image"])
 
     grad = jax.grad(loss_fn)(data["reads"])

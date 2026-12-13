@@ -26,7 +26,7 @@ import jax
 import jax.numpy as jnp
 from artifex.generative_models.core.layers import TransformerEncoder
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core.base_operators import SequenceOperator
 from diffbio.operators._transformer_validation import TransformerEncoderShapeValidationMixin
@@ -37,6 +37,7 @@ from diffbio.operators.foundation_models.contracts import (
     PoolingStrategy,
     register_foundation_model,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +194,7 @@ class TransformerSequenceEncoder(FoundationEmbeddingMixin, SequenceOperator):
             pos_encoding_type="sinusoidal",
             rngs=rngs,
         )
+        self.transformer.eval()
 
     def foundation_pooling_strategy(self) -> PoolingStrategy:
         """Return the pooling strategy for the global sequence embedding."""
@@ -258,8 +260,8 @@ class TransformerSequenceEncoder(FoundationEmbeddingMixin, SequenceOperator):
         if mask is not None:
             mask = mask[None, :]  # Add batch dim: (1, seq_len)
 
-        # Apply transformer (deterministic=True for no dropout)
-        hidden = self.transformer(hidden, mask=mask, deterministic=True)
+        # Apply transformer (eval mode set at construction)
+        hidden = self.transformer(hidden, mask=mask)
 
         # Remove batch dimension
         hidden = hidden[0]  # (seq_len, hidden_dim)
@@ -319,7 +321,7 @@ class TransformerSequenceEncoder(FoundationEmbeddingMixin, SequenceOperator):
                 masks = jnp.concatenate([mask_prefix, masks], axis=1)
 
         # Apply transformer
-        hidden = self.transformer(hidden, mask=masks, deterministic=True)
+        hidden = self.transformer(hidden, mask=masks)
 
         # Extract embeddings based on pooling strategy
         if self.config.pooling == "cls":
@@ -340,12 +342,10 @@ class TransformerSequenceEncoder(FoundationEmbeddingMixin, SequenceOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply transformer encoding to sequence data.
 
         This method encodes DNA/RNA sequences into dense embeddings using
@@ -359,16 +359,14 @@ class TransformerSequenceEncoder(FoundationEmbeddingMixin, SequenceOperator):
           ``(batch, seq_len)``
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "sequence": Encoded sequence(s) (see above for shapes)
                 - "attention_mask": Optional mask (seq_len,) or (batch, seq_len)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - All original keys from data
@@ -378,6 +376,7 @@ class TransformerSequenceEncoder(FoundationEmbeddingMixin, SequenceOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         del key, stats  # Unused
 
         sequence = data["sequence"]
@@ -401,7 +400,7 @@ class TransformerSequenceEncoder(FoundationEmbeddingMixin, SequenceOperator):
             token_embeddings=token_embeddings,
         )
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 def _create_sequence_encoder(

@@ -14,6 +14,7 @@ from diffbio.operators.singlecell.archetypes import (
     ArchetypalAnalysisConfig,
     DifferentiableArchetypalAnalysis,
 )
+from datarax.core.element_batch import Element
 
 # ---------------------------------------------------------------------------
 # Small dimensions for fast tests
@@ -94,7 +95,7 @@ class TestArchetypalAnalysis:
     ) -> None:
         """Output dictionary contains all expected keys."""
         op = DifferentiableArchetypalAnalysis(small_config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         assert "archetype_weights" in result
         assert "archetypes" in result
@@ -107,7 +108,7 @@ class TestArchetypalAnalysis:
     ) -> None:
         """Output tensors have correct shapes."""
         op = DifferentiableArchetypalAnalysis(small_config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         assert result["archetype_weights"].shape == (N_CELLS, N_ARCHETYPES)
         assert result["archetypes"].shape == (N_ARCHETYPES, N_GENES)
@@ -118,7 +119,7 @@ class TestArchetypalAnalysis:
     ) -> None:
         """Archetype weights form a valid simplex (sum to 1 per cell)."""
         op = DifferentiableArchetypalAnalysis(small_config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         row_sums = jnp.sum(result["archetype_weights"], axis=-1)
         assert jnp.allclose(row_sums, 1.0, atol=1e-5)
@@ -128,7 +129,7 @@ class TestArchetypalAnalysis:
     ) -> None:
         """Archetype prototypes are all finite."""
         op = DifferentiableArchetypalAnalysis(small_config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         assert jnp.isfinite(result["archetypes"]).all()
 
@@ -137,7 +138,7 @@ class TestArchetypalAnalysis:
     ) -> None:
         """Reconstructed counts are all finite."""
         op = DifferentiableArchetypalAnalysis(small_config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         assert jnp.isfinite(result["reconstructed"]).all()
 
@@ -155,7 +156,7 @@ class TestSimplexConstraint:
     ) -> None:
         """All archetype weights are non-negative (softmax guarantee)."""
         op = DifferentiableArchetypalAnalysis(small_config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         assert jnp.all(result["archetype_weights"] >= 0.0)
 
@@ -164,7 +165,7 @@ class TestSimplexConstraint:
     ) -> None:
         """Each cell's weights sum to 1."""
         op = DifferentiableArchetypalAnalysis(small_config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         row_sums = jnp.sum(result["archetype_weights"], axis=-1)
         assert jnp.allclose(row_sums, jnp.ones(N_CELLS), atol=1e-5)
@@ -186,7 +187,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableArchetypalAnalysis) -> jax.Array:
-            result, _, _ = model.apply(sample_counts, {}, None)
+            result = model.apply(Element(sample_counts)).data
             return jnp.mean(result["reconstructed"])
 
         _, grads = loss_fn(op)
@@ -202,7 +203,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableArchetypalAnalysis) -> jax.Array:
-            result, _, _ = model.apply(sample_counts, {}, None)
+            result = model.apply(Element(sample_counts)).data
             return jnp.mean(result["reconstructed"])
 
         _, grads = loss_fn(op)
@@ -227,9 +228,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data: dict, state: dict) -> tuple:
-            return op.apply(data, state, None)
+            return op.apply(Element(data, state=state))
 
-        result, _, _ = jit_apply(sample_counts, {})
+        result = (jit_apply(sample_counts, {})).data
+
         assert jnp.isfinite(result["archetype_weights"]).all()
         assert jnp.isfinite(result["reconstructed"]).all()
 
@@ -241,7 +243,7 @@ class TestJITCompatibility:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableArchetypalAnalysis) -> jax.Array:
-            result, _, _ = model.apply(sample_counts, {}, None)
+            result = model.apply(Element(sample_counts)).data
             return jnp.mean((sample_counts["counts"] - result["reconstructed"]) ** 2)
 
         jit_loss_fn = jax.jit(loss_fn)
@@ -262,7 +264,7 @@ class TestEdgeCases:
         """With one archetype, all weights must be 1.0."""
         config = ArchetypalAnalysisConfig(n_genes=N_GENES, n_archetypes=1, hidden_dim=HIDDEN_DIM)
         op = DifferentiableArchetypalAnalysis(config, rngs=rngs)
-        result, _, _ = op.apply(sample_counts, {}, None)
+        result = op.apply(Element(sample_counts)).data
 
         assert result["archetype_weights"].shape == (N_CELLS, 1)
         assert jnp.allclose(result["archetype_weights"], 1.0, atol=1e-5)
@@ -278,7 +280,7 @@ class TestEdgeCases:
         key = jax.random.key(0)
         counts = jax.random.uniform(key, (n_cells, N_GENES))
         data = {"counts": counts}
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         assert result["archetype_weights"].shape == (n_cells, n_cells)
         row_sums = jnp.sum(result["archetype_weights"], axis=-1)

@@ -14,6 +14,7 @@ from diffbio.operators.preprocessing.error_correction import (
     SoftErrorCorrection,
 )
 from diffbio.sequences.dna import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 class TestErrorCorrectionConfig:
@@ -98,7 +99,7 @@ class TestSoftErrorCorrection:
         config = ErrorCorrectionConfig()
         op = SoftErrorCorrection(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "sequence" in transformed_data
         assert transformed_data["sequence"].shape == sample_data["sequence"].shape
@@ -108,7 +109,7 @@ class TestSoftErrorCorrection:
         config = ErrorCorrectionConfig()
         op = SoftErrorCorrection(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "quality_scores" in transformed_data
         assert jnp.allclose(transformed_data["quality_scores"], sample_data["quality_scores"])
@@ -118,7 +119,7 @@ class TestSoftErrorCorrection:
         config = ErrorCorrectionConfig()
         op = SoftErrorCorrection(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "correction_confidence" in transformed_data
         # Confidence should be in [0, 1]
@@ -129,7 +130,7 @@ class TestSoftErrorCorrection:
         config = ErrorCorrectionConfig()
         op = SoftErrorCorrection(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         # Each position should sum to approximately 1
         position_sums = jnp.sum(transformed_data["sequence"], axis=-1)
@@ -140,7 +141,7 @@ class TestSoftErrorCorrection:
         config = ErrorCorrectionConfig()
         op = SoftErrorCorrection(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert jnp.all(transformed_data["sequence"] >= 0)
 
@@ -156,8 +157,8 @@ class TestSoftErrorCorrection:
         data_high = {"sequence": sequence, "quality_scores": high_quality}
         data_low = {"sequence": sequence, "quality_scores": low_quality}
 
-        result_high, _, _ = op.apply(data_high, {}, None, None)
-        result_low, _, _ = op.apply(data_low, {}, None, None)
+        result_high = op.apply(Element(data_high), None).data
+        result_low = op.apply(Element(data_low), None).data
 
         # Results should differ based on quality
         # (unless model hasn't been trained)
@@ -179,7 +180,7 @@ class TestGradientFlow:
 
         def loss_fn(seq):
             data = {"sequence": seq, "quality_scores": quality}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         grad = jax.grad(loss_fn)(sequence)
@@ -197,7 +198,7 @@ class TestGradientFlow:
 
         def loss_fn(q):
             data = {"sequence": sequence, "quality_scores": q}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         grad = jax.grad(loss_fn)(quality)
@@ -216,7 +217,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             # Project onto a single alphabet column so the loss is not
             # invariant to the per-position softmax renormalization
             # inside the operator (renormalized rows sum to 1, so summing
@@ -242,7 +243,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["sequence"])
 
         loss, grads = loss_fn(op)
@@ -265,9 +266,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert transformed["sequence"].shape == data["sequence"].shape
 
     def test_jit_produces_same_result(self, rngs):
@@ -281,14 +282,14 @@ class TestJITCompatibility:
         state = {}
 
         # Eager execution
-        eager_result, _, _ = op.apply(data, state, None, None)
+        eager_result = op.apply(Element(data, state=state), None).data
 
         # JIT execution
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        jit_result, _, _ = jit_apply(data, state)
+        jit_result = (jit_apply(data, state)).data
 
         assert jnp.allclose(eager_result["sequence"], jit_result["sequence"], rtol=1e-5)
 
@@ -305,7 +306,7 @@ class TestEdgeCases:
         quality = jnp.ones(4) * 30.0
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["sequence"].shape == (4, 4)
 
     def test_single_position(self, rngs):
@@ -317,7 +318,7 @@ class TestEdgeCases:
         quality = jnp.array([30.0])
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["sequence"].shape == (1, 4)
 
     def test_without_quality(self, rngs):
@@ -329,7 +330,7 @@ class TestEdgeCases:
         quality = jnp.ones(16) * 30.0
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["sequence"].shape == data["sequence"].shape
 
     def test_small_window(self, rngs):
@@ -341,7 +342,7 @@ class TestEdgeCases:
         quality = jnp.ones(16) * 30.0
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["sequence"].shape == data["sequence"].shape
 
     def test_high_temperature(self, rngs):
@@ -353,7 +354,7 @@ class TestEdgeCases:
         quality = jnp.ones(16) * 30.0
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["sequence"].shape == data["sequence"].shape
 
     def test_low_temperature(self, rngs):
@@ -365,5 +366,5 @@ class TestEdgeCases:
         quality = jnp.ones(16) * 30.0
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["sequence"].shape == data["sequence"].shape

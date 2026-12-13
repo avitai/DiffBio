@@ -37,6 +37,7 @@ from substrax.optim import OptimizerConfig, create_optimizer
 from diffbio.losses.singlecell_losses import gene_weight_sparsity_loss
 from diffbio.pipelines.joint_preprocessing import JointPreprocessingPipeline
 from calibrax.metrics.functional import softmax_cross_entropy
+from datarax.core.element_batch import Element
 
 _NUM_LOSSES = 2
 
@@ -93,7 +94,7 @@ def _classification_loss(
     n_classes: int,
 ) -> jnp.ndarray:
     """Cross-entropy of the pipeline's predicted logits against the labels."""
-    output, _, _ = pipeline.apply({"counts": counts}, {}, None)
+    output = pipeline.apply(Element({"counts": counts})).data
     return softmax_cross_entropy(output["logits"], labels)
 
 

@@ -36,6 +36,7 @@ from diffbio.operators.singlecell.trajectory import (
     DifferentiableFateProbability,
     FateProbabilityConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # -------------------------------------------------------------------
@@ -72,7 +73,7 @@ def _test_fate_probability(
 
     # Forward pass + timing
     start = time.perf_counter()
-    result, _, _ = op.apply(input_data, {}, None)
+    result = op.apply(Element(input_data)).data
     elapsed_ms = (time.perf_counter() - start) * 1000
 
     fate = result["fate_probabilities"]
@@ -124,7 +125,7 @@ def _test_ot_trajectory(
     config = OTTrajectoryConfig(
         n_genes=n_genes,
         sinkhorn_epsilon=0.1,
-        sinkhorn_iters=50,
+        sinkhorn_iters=200,
     )
     op = DifferentiableOTTrajectory(config, rngs=nnx.Rngs(42))
 
@@ -132,7 +133,7 @@ def _test_ot_trajectory(
 
     # Forward pass + timing
     start = time.perf_counter()
-    result, _, _ = op.apply(input_data, {}, None)
+    result = op.apply(Element(input_data)).data
     elapsed_ms = (time.perf_counter() - start) * 1000
 
     transport = result["transport_plan"]

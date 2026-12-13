@@ -26,6 +26,7 @@ from diffbio.operators.molecular_dynamics.primitives import (
     create_energy_fn,
     create_force_fn,
 )
+from datarax.core.element_batch import Element
 
 
 # =============================================================================
@@ -187,7 +188,7 @@ class TestForceFieldOperator:
         )
 
         data = {"positions": positions}
-        result, state, metadata = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Check output keys
         assert "positions" in result
@@ -207,7 +208,7 @@ class TestForceFieldOperator:
         )
 
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert result["energy"].ndim == 0
 
@@ -219,12 +220,12 @@ class TestForceFieldOperator:
         )
 
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Compute gradient manually
         def energy_fn(pos):
             d = {"positions": pos}
-            r, _, _ = operator.apply(d, {}, None)
+            r = operator.apply(Element(d)).data
             return r["energy"]
 
         grad_energy = jax.grad(energy_fn)(positions)
@@ -243,7 +244,7 @@ class TestForceFieldOperator:
         )
 
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert result["energy"].shape == (batch_size,)
         assert result["forces"].shape == (batch_size, n_particles, dim)
@@ -257,7 +258,7 @@ class TestForceFieldOperator:
 
         def loss_fn(pos):
             data = {"positions": pos}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result["energy"]
 
         grads = jax.grad(loss_fn)(positions)
@@ -277,7 +278,7 @@ class TestForceFieldOperator:
         @jax.jit
         def compute(pos):
             data = {"positions": pos}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result["energy"], result["forces"]
 
         # Should compile and run without errors
@@ -299,7 +300,7 @@ class TestForceFieldOperator:
         positions = jnp.array([[0.5, 0.5, 0.5], [4.5, 4.5, 4.5]])
 
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Should compute interaction across periodic boundary
         assert jnp.isfinite(result["energy"])
@@ -310,7 +311,7 @@ class TestForceFieldOperator:
         positions = jax.random.uniform(jax.random.PRNGKey(0), (5, 3), minval=0, maxval=10.0)
         data = {"positions": positions, "species": jnp.array([0, 0, 1, 1, 0]), "metadata": "test"}
 
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert "species" in result
         assert "metadata" in result
@@ -393,7 +394,7 @@ class TestMDIntegratorOperator:
         velocities = jax.random.normal(jax.random.PRNGKey(1), (n_particles, dim)) * 0.1
 
         data = {"positions": positions, "velocities": velocities}
-        result, state, metadata = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Check output keys
         assert "positions" in result
@@ -417,7 +418,7 @@ class TestMDIntegratorOperator:
         velocities = jax.random.normal(jax.random.PRNGKey(1), (n_particles, 3)) * 0.5
 
         data = {"positions": positions, "velocities": velocities}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Final positions should differ from initial
         assert not jnp.allclose(result["positions"], positions)
@@ -432,7 +433,7 @@ class TestMDIntegratorOperator:
 
         def loss_fn(pos):
             data = {"positions": pos, "velocities": velocities}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result["positions"].sum()
 
         grads = jax.grad(loss_fn)(positions)
@@ -452,7 +453,7 @@ class TestMDIntegratorOperator:
         @jax.jit
         def compute(pos, vel):
             data = {"positions": pos, "velocities": vel}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result["positions"], result["trajectory"]
 
         final_pos, trajectory = compute(positions, velocities)
@@ -480,7 +481,7 @@ class TestMDIntegratorOperator:
         velocities = jax.random.normal(jax.random.PRNGKey(1), (n_particles, 3)) * 0.1
 
         data = {"positions": positions, "velocities": velocities}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # First frame should be initial positions
         assert jnp.allclose(result["trajectory"][0], positions)
@@ -550,7 +551,7 @@ class TestEdgeCases:
 
         positions = jnp.array([[2.0, 2.0, 2.0], [4.0, 4.0, 4.0]])
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert jnp.isfinite(result["energy"])
         assert jnp.all(jnp.isfinite(result["forces"]))
@@ -566,7 +567,7 @@ class TestEdgeCases:
         )
 
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert result["forces"].shape == (n_particles, 2)
 
@@ -577,7 +578,7 @@ class TestEdgeCases:
 
         positions = jnp.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert jnp.isfinite(result["energy"])
 
@@ -590,7 +591,7 @@ class TestEdgeCases:
         velocities = jax.random.normal(jax.random.PRNGKey(1), (5, 3)) * 0.1
 
         data = {"positions": positions, "velocities": velocities}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Trajectory should have 2 frames (initial + 1 step)
         assert result["trajectory"].shape[0] == 2
@@ -604,7 +605,7 @@ class TestEdgeCases:
         velocities = jnp.zeros((5, 3))
 
         data = {"positions": positions, "velocities": velocities}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Should still run (forces will accelerate particles)
         assert jnp.all(jnp.isfinite(result["positions"]))
@@ -632,7 +633,7 @@ class TestTechnicalVerification:
         # Particles at equilibrium distance should have negative energy
         positions = jnp.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])  # At sigma
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert jnp.isfinite(result["energy"])
         # Morse at r=sigma has well depth approximately -epsilon
@@ -654,7 +655,7 @@ class TestTechnicalVerification:
         velocities = jax.random.normal(jax.random.PRNGKey(1), (5, 3)) * 0.1
 
         data = {"positions": positions, "velocities": velocities}
-        result, _, _ = operator.apply(data, {}, None, key=jax.random.key(0))
+        result = operator.apply(Element(data), key=jax.random.key(0)).data
 
         # Should produce valid output
         assert jnp.all(jnp.isfinite(result["positions"]))
@@ -674,11 +675,11 @@ class TestTechnicalVerification:
 
         # Particles at distance 2.0 (within cutoff)
         positions_within = jnp.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
-        result_within, _, _ = op_cutoff.apply({"positions": positions_within}, {}, None)
+        result_within = op_cutoff.apply(Element({"positions": positions_within})).data
 
         # Particles at distance 3.0 (beyond cutoff of 2.5)
         positions_beyond = jnp.array([[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
-        result_beyond, _, _ = op_cutoff.apply({"positions": positions_beyond}, {}, None)
+        result_beyond = op_cutoff.apply(Element({"positions": positions_beyond})).data
 
         # Within cutoff should have non-zero energy
         assert jnp.abs(result_within["energy"]) > 0
@@ -693,12 +694,12 @@ class TestTechnicalVerification:
 
         # At r = 2 sigma (attractive region)
         positions_close = jnp.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
-        result_close, _, _ = operator.apply({"positions": positions_close}, {}, None)
+        result_close = operator.apply(Element({"positions": positions_close})).data
         force_close = jnp.linalg.norm(result_close["forces"][0])
 
         # At r = 4 sigma
         positions_far = jnp.array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]])
-        result_far, _, _ = operator.apply({"positions": positions_far}, {}, None)
+        result_far = operator.apply(Element({"positions": positions_far})).data
         force_far = jnp.linalg.norm(result_far["forces"][0])
 
         # Force should be stronger at shorter distance
@@ -714,7 +715,7 @@ class TestTechnicalVerification:
         positions = jnp.array([[0.0, 0.0, 0.0], [r_min, 0.0, 0.0]])
 
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Should be numerically stable
         assert jnp.all(jnp.isfinite(result["energy"]))
@@ -732,7 +733,7 @@ class TestTechnicalVerification:
         )
 
         data = {"positions": positions}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Should handle many particles
         assert result["forces"].shape == (n_particles, 3)
@@ -748,8 +749,8 @@ class TestTechnicalVerification:
         op_enum = ForceFieldOperator(config_enum, rngs=nnx.Rngs(42))
         op_str = ForceFieldOperator(config_str, rngs=nnx.Rngs(42))
 
-        result_enum, _, _ = op_enum.apply({"positions": positions}, {}, None)
-        result_str, _, _ = op_str.apply({"positions": positions}, {}, None)
+        result_enum = op_enum.apply(Element({"positions": positions})).data
+        result_str = op_str.apply(Element({"positions": positions})).data
 
         # Should produce identical results
         assert jnp.allclose(result_enum["energy"], result_str["energy"])
@@ -773,9 +774,9 @@ class TestLangevinRandomnessBelongsToTheRecord:
         """The same key reproduces the trajectory and another key changes it."""
         operator, data = self._langevin_case()
 
-        first, _, _ = operator.apply(data, {}, None, key=jax.random.key(7))
-        again, _, _ = operator.apply(data, {}, None, key=jax.random.key(7))
-        other, _, _ = operator.apply(data, {}, None, key=jax.random.key(8))
+        first = operator.apply(Element(data), key=jax.random.key(7)).data
+        again = operator.apply(Element(data), key=jax.random.key(7)).data
+        other = operator.apply(Element(data), key=jax.random.key(8)).data
 
         assert jnp.array_equal(first["positions"], again["positions"])
         assert not jnp.array_equal(first["positions"], other["positions"])
@@ -785,7 +786,7 @@ class TestLangevinRandomnessBelongsToTheRecord:
         operator, data = self._langevin_case()
 
         with pytest.raises(ValueError, match="per-record key"):
-            operator.apply(data, {}, None)
+            operator.apply(Element(data))
 
     def test_velocity_verlet_needs_no_key(self) -> None:
         """The deterministic integrator is not stochastic and runs without a key."""
@@ -795,5 +796,5 @@ class TestLangevinRandomnessBelongsToTheRecord:
         velocities = jax.random.normal(jax.random.key(1), (5, 3)) * 0.1
 
         assert not config.stochastic
-        result, _, _ = operator.apply({"positions": positions, "velocities": velocities}, {}, None)
+        result = operator.apply(Element({"positions": positions, "velocities": velocities})).data
         assert jnp.all(jnp.isfinite(result["positions"]))

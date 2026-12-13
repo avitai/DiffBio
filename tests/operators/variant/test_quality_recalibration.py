@@ -13,6 +13,7 @@ from diffbio.operators.variant.quality_recalibration import (
     SoftVariantQualityFilter,
     VariantQualityFilterConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestVariantQualityFilterConfig:
@@ -61,7 +62,7 @@ class TestSoftVariantQualityFilter:
         config = VariantQualityFilterConfig()
         op = SoftVariantQualityFilter(config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_variants, {}, None, None)
+        transformed = op.apply(Element(sample_variants), None).data
 
         assert "quality_scores" in transformed
         assert transformed["quality_scores"].shape == (100,)
@@ -71,7 +72,7 @@ class TestSoftVariantQualityFilter:
         config = VariantQualityFilterConfig()
         op = SoftVariantQualityFilter(config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_variants, {}, None, None)
+        transformed = op.apply(Element(sample_variants), None).data
 
         scores = transformed["quality_scores"]
         assert jnp.all(scores >= 0)
@@ -82,7 +83,7 @@ class TestSoftVariantQualityFilter:
         config = VariantQualityFilterConfig()
         op = SoftVariantQualityFilter(config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_variants, {}, None, None)
+        transformed = op.apply(Element(sample_variants), None).data
 
         assert "filter_weights" in transformed
         assert transformed["filter_weights"].shape == (100,)
@@ -92,7 +93,7 @@ class TestSoftVariantQualityFilter:
         config = VariantQualityFilterConfig()
         op = SoftVariantQualityFilter(config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_variants, {}, None, None)
+        transformed = op.apply(Element(sample_variants), None).data
 
         weights = transformed["filter_weights"]
         assert jnp.all(weights >= 0)
@@ -103,7 +104,7 @@ class TestSoftVariantQualityFilter:
         config = VariantQualityFilterConfig(n_components=3)
         op = SoftVariantQualityFilter(config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_variants, {}, None, None)
+        transformed = op.apply(Element(sample_variants), None).data
 
         assert "component_probs" in transformed
         assert transformed["component_probs"].shape == (100, 3)
@@ -113,7 +114,7 @@ class TestSoftVariantQualityFilter:
         config = VariantQualityFilterConfig(n_components=3)
         op = SoftVariantQualityFilter(config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_variants, {}, None, None)
+        transformed = op.apply(Element(sample_variants), None).data
 
         probs_sum = jnp.sum(transformed["component_probs"], axis=-1)
         assert jnp.allclose(probs_sum, 1.0, atol=1e-5)
@@ -132,7 +133,7 @@ class TestGradientFlow:
 
         def loss_fn(feats):
             data = {"variant_features": feats}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["quality_scores"].sum()
 
         grad = jax.grad(loss_fn)(features)
@@ -152,7 +153,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["quality_scores"].sum()
 
         loss, grads = loss_fn(op)
@@ -177,9 +178,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["quality_scores"]).all()
 
 
@@ -198,8 +200,8 @@ class TestTemperatureControl:
         config_high = VariantQualityFilterConfig(temperature=10.0)
         op_high = SoftVariantQualityFilter(config_high, rngs=nnx.Rngs(42))
 
-        trans_low, _, _ = op_low.apply(data, {}, None, None)
-        trans_high, _, _ = op_high.apply(data, {}, None, None)
+        trans_low = op_low.apply(Element(data), None).data
+        trans_high = op_high.apply(Element(data), None).data
 
         # High temperature should give more uniform component probs
         var_low = jnp.var(trans_low["component_probs"])
@@ -219,7 +221,7 @@ class TestEdgeCases:
         features = jax.random.uniform(key, (1, 4))
         data = {"variant_features": features}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["quality_scores"]).all()
 
     def test_many_variants(self, rngs):
@@ -231,7 +233,7 @@ class TestEdgeCases:
         features = jax.random.uniform(key, (10000, 4))
         data = {"variant_features": features}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["quality_scores"]).all()
 
     def test_many_components(self, rngs):
@@ -243,5 +245,5 @@ class TestEdgeCases:
         features = jax.random.uniform(key, (100, 4))
         data = {"variant_features": features}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["component_probs"].shape == (100, 10)

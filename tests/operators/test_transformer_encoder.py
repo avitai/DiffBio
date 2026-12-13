@@ -17,6 +17,7 @@ from diffbio.operators.foundation_models import (
     decode_foundation_text,
     create_rna_encoder,
 )
+from datarax.core.element_batch import Element
 
 
 class TestTransformerSequenceEncoderConfig:
@@ -115,7 +116,7 @@ class TestTransformerSequenceEncoder:
         sequences = jax.nn.softmax(sequences, axis=-1)  # Normalize to valid probs
 
         data = {"sequence": sequences}
-        result, state, metadata = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         # Check output keys
         assert "sequence" in result
@@ -137,7 +138,7 @@ class TestTransformerSequenceEncoder:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         # Should handle single sequence
         assert result["embeddings"].shape == (64,)
@@ -161,7 +162,7 @@ class TestTransformerSequenceEncoder:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         # CLS pooling should use first position
         assert result["embeddings"].shape == (32,)
@@ -184,7 +185,7 @@ class TestTransformerSequenceEncoder:
         )
 
         data = {"sequence": sequence}
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         assert result["embeddings"].shape == (32,)
 
@@ -200,7 +201,7 @@ class TestTransformerSequenceEncoder:
         mask = jnp.concatenate([jnp.ones(30), jnp.zeros(10)])
 
         data = {"sequence": sequence, "attention_mask": mask}
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         # Should produce output even with mask
         assert result["embeddings"].shape == (64,)
@@ -214,7 +215,7 @@ class TestTransformerSequenceEncoder:
 
         def loss_fn(seq):
             data = {"sequence": seq}
-            result, _, _ = encoder.apply(data, {}, None)
+            result = encoder.apply(Element(data)).data
             return result["embeddings"].sum()
 
         grads = jax.grad(loss_fn)(sequence)
@@ -234,7 +235,7 @@ class TestTransformerSequenceEncoder:
 
         def loss_fn(enc):
             data = {"sequence": sequence}
-            result, _, _ = enc.apply(data, {}, None)
+            result = enc.apply(Element(data)).data
             return result["embeddings"].sum()
 
         # Use nnx.value_and_grad for NNX modules
@@ -254,7 +255,7 @@ class TestTransformerSequenceEncoder:
         @jax.jit
         def encode(seq):
             data = {"sequence": seq}
-            result, _, _ = encoder.apply(data, {}, None)
+            result = encoder.apply(Element(data)).data
             return result["embeddings"]
 
         # Should compile and run without errors
@@ -276,8 +277,8 @@ class TestTransformerSequenceEncoder:
         data = {"sequence": sequence}
 
         # Multiple calls should give same result when dropout=0
-        result1, _, _ = encoder.apply(data, {}, None)
-        result2, _, _ = encoder.apply(data, {}, None)
+        result1 = encoder.apply(Element(data)).data
+        result2 = encoder.apply(Element(data)).data
 
         assert jnp.allclose(result1["embeddings"], result2["embeddings"])
 
@@ -290,7 +291,7 @@ class TestTransformerSequenceEncoder:
             )
 
             data = {"sequence": sequence}
-            result, _, _ = encoder.apply(data, {}, None)
+            result = encoder.apply(Element(data)).data
 
             assert result["embeddings"].shape == (64,)
             assert result["token_embeddings"].shape == (seq_len, 64)
@@ -303,7 +304,7 @@ class TestTransformerSequenceEncoder:
             num_classes=4,
         )
 
-        result, _, _ = encoder.apply({"sequence": sequence}, {}, None)
+        result = encoder.apply(Element({"sequence": sequence})).data
         metadata = result["foundation_model"]
 
         assert decode_foundation_text(metadata["model_family"]) == "sequence_transformer"
@@ -411,7 +412,7 @@ class TestTransformerComponents:
         hidden = jax.random.normal(jax.random.PRNGKey(0), (batch_size, seq_len, hidden_dim))
 
         # Apply transformer
-        output = encoder.transformer(hidden, deterministic=True)
+        output = encoder.transformer(hidden)
 
         assert output.shape == (batch_size, seq_len, hidden_dim)
 
@@ -438,7 +439,7 @@ class TestEdgeCases:
         sequence = jax.nn.one_hot(jnp.array([0]), num_classes=4)
         data = {"sequence": sequence}
 
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
         assert result["embeddings"].shape == (32,)
 
     def test_max_length_sequence(self):
@@ -459,7 +460,7 @@ class TestEdgeCases:
         )
         data = {"sequence": sequence}
 
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
         assert result["embeddings"].shape == (32,)
 
     def test_soft_one_hot_input(self):
@@ -480,7 +481,7 @@ class TestEdgeCases:
         )
         data = {"sequence": sequence}
 
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
         assert result["embeddings"].shape == (32,)
 
     def test_preserves_input_in_output(self):
@@ -500,7 +501,7 @@ class TestEdgeCases:
         )
         data = {"sequence": sequence, "other_key": "preserved"}
 
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         # Original sequence should be in output
         assert jnp.allclose(result["sequence"], sequence)
@@ -552,7 +553,7 @@ class TestTokenEmbeddingMode:
         seq_len = 20
         token_ids = jax.random.randint(jax.random.PRNGKey(0), (seq_len,), 0, 64)
         data = {"sequence": token_ids}
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         assert result["embeddings"].shape == (32,)
         assert result["token_embeddings"].shape == (seq_len, 32)
@@ -573,7 +574,7 @@ class TestTokenEmbeddingMode:
         seq_len = 15
         token_ids = jax.random.randint(jax.random.PRNGKey(0), (batch_size, seq_len), 0, 64)
         data = {"sequence": token_ids}
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         assert result["embeddings"].shape == (batch_size, 32)
         assert result["token_embeddings"].shape == (batch_size, seq_len, 32)
@@ -595,7 +596,7 @@ class TestTokenEmbeddingMode:
 
         def loss_fn(enc: TransformerSequenceEncoder) -> jax.Array:
             data = {"sequence": token_ids}
-            result, _, _ = enc.apply(data, {}, None)
+            result = enc.apply(Element(data)).data
             return result["embeddings"].sum()
 
         _, grads = nnx.value_and_grad(loss_fn)(encoder)
@@ -619,7 +620,7 @@ class TestTokenEmbeddingMode:
         @jax.jit
         def encode(tokens: jax.Array) -> jax.Array:
             data = {"sequence": tokens}
-            result, _, _ = encoder.apply(data, {}, None)
+            result = encoder.apply(Element(data)).data
             return result["embeddings"]
 
         embedding = encode(token_ids)
@@ -653,7 +654,7 @@ class TestTokenEmbeddingMode:
             num_classes=4,
         )
         data = {"sequence": sequence}
-        result, _, _ = encoder.apply(data, {}, None)
+        result = encoder.apply(Element(data)).data
 
         assert result["embeddings"].shape == (32,)
         assert result["token_embeddings"].shape == (seq_len, 32)

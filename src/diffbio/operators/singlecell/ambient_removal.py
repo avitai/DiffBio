@@ -27,11 +27,12 @@ from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.configs import apply_stochastic_sampling_defaults
 from diffbio.core.base_operators import EncoderDecoderOperator
 from diffbio.utils.nn_utils import ARTIFEX_GELU_MLP_KWARGS
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -260,25 +261,21 @@ class DifferentiableAmbientRemoval(EncoderDecoderOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply ambient RNA removal.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "counts": Raw count matrix (n_cells, n_genes)
                 - "ambient_profile": Ambient expression profile (n_genes,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: The record's PRNG key; the latent sample is drawn from it.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "counts": Original counts
@@ -292,6 +289,7 @@ class DifferentiableAmbientRemoval(EncoderDecoderOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
         ambient_profile = data["ambient_profile"]
 
@@ -327,4 +325,4 @@ class DifferentiableAmbientRemoval(EncoderDecoderOperator):
             "reconstructed": reconstructed,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

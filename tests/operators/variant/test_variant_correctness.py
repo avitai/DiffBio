@@ -31,6 +31,7 @@ from diffbio.operators.variant.cnv_segmentation import (
     CNVSegmentationConfig,
     DifferentiableCNVSegmentation,
 )
+from datarax.core.element_batch import Element
 
 
 # -------------------------------------------------------------------
@@ -141,7 +142,7 @@ def benchmark_classifier(
     pileup_window = jax.nn.softmax(jax.random.normal(key, (window_size, 4)), axis=-1)
     data = {"pileup_window": pileup_window}
 
-    result, _, _ = classifier.apply(data, {}, None)
+    result = classifier.apply(Element(data)).data
 
     # Shape checks
     logits = result["logits"]
@@ -157,7 +158,7 @@ def benchmark_classifier(
     # Gradient flow through classifier
     def classifier_loss(model: VariantClassifier, d: dict) -> jnp.ndarray:
         """Scalar loss for gradient check."""
-        out, _, _ = model.apply(d, {}, None)
+        out = model.apply(Element(d)).data
         return jnp.sum(out["logits"])
 
     grad_metrics = check_gradient_flow(classifier_loss, classifier, data)
@@ -202,7 +203,7 @@ def benchmark_cnv_segmentation(
     coverage = generate_cnv_coverage(n_positions)
     data = {"coverage": coverage}
 
-    result, _, _ = segmenter.apply(data, {}, None)
+    result = segmenter.apply(Element(data)).data
 
     boundary_probs = result["boundary_probs"]
     segment_assignments = result["segment_assignments"]

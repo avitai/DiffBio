@@ -27,6 +27,7 @@ from datarax.core.operator import require_key
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 
 _DEFAULT_SIGMA = 0.5
@@ -124,18 +125,15 @@ class StochasticGateSelector(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Gate ``data["features"]`` by the stochastic gates and expose the L0 penalty.
 
         Args:
-            data: Dictionary containing ``"features"`` ``(n_cells, n_genes)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"features"`` ``(n_cells,
+                n_genes)``.
             key: The record's PRNG key; in stochastic mode the gate noise is drawn from it.
             stats: Optional statistics dictionary (unused).
 
@@ -143,6 +141,7 @@ class StochasticGateSelector(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` where ``output_data`` gates
             ``"features"`` and adds ``"gate"`` (the per-gene gate) and ``"l0_penalty"``.
         """
+        data = element.data
         del stats
         config: StochasticGateSelectorConfig = self.config
         mu = self.mu[...]
@@ -158,4 +157,4 @@ class StochasticGateSelector(OperatorModule):
             "gate": gate,
             "l0_penalty": config.l0_lambda * l0_penalty(mu, config.sigma),
         }
-        return output_data, state, metadata
+        return element.replace(data=output_data)

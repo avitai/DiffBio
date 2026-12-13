@@ -6,11 +6,12 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.configs import TemperatureConfig
 from diffbio.constants import EPSILON
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -182,12 +183,10 @@ class DifferentiablePileup(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply pileup generation to read data.
 
         This method implements the OperatorModule interface for batch processing.
@@ -198,21 +197,20 @@ class DifferentiablePileup(TemperatureOperator):
         reference. Output preserves input keys for Datarax vmap compatibility.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "reads": One-hot encoded reads (num_reads, read_length, 4)
                 - "positions": Starting position of each read (num_reads,)
                 - "quality": Quality scores for each base (num_reads, read_length)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains input data plus pileup array
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         reads = data["reads"]
         positions = data["positions"]
         quality = data["quality"]
@@ -237,4 +235,4 @@ class DifferentiablePileup(TemperatureOperator):
         if "mean_quality" in pileup_result:
             transformed_data["mean_quality"] = pileup_result["mean_quality"]
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

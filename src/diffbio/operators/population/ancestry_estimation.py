@@ -17,9 +17,11 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from artifex.generative_models.core.base import MLP
+from datarax.core.element_batch import Element
+from datarax.core.operator import require_key
 from flax import nnx
 
-from diffbio.configs import TemperatureConfig
+from diffbio.configs import TemperatureConfig, require_stochastic_for_dropout
 from diffbio.core.base_operators import TemperatureOperator
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,12 @@ class AncestryEstimatorConfig(TemperatureConfig):
     n_snps: int = 10000
     n_populations: int = 5
     hidden_dims: tuple[int, ...] = (128, 64)
-    dropout_rate: float = 0.1
+    dropout_rate: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Validate configuration."""
+        super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class DifferentiableAncestryEstimator(TemperatureOperator):
@@ -127,12 +134,18 @@ class DifferentiableAncestryEstimator(TemperatureOperator):
             + 0.01
         )
 
-    def encode(self, genotypes: jnp.ndarray) -> jnp.ndarray:
+    def encode(
+        self,
+        genotypes: jnp.ndarray,
+        *,
+        rngs: nnx.Rngs | None = None,
+    ) -> jnp.ndarray:
         """Encode genotypes to latent representation.
 
         Args:
             genotypes: Genotype matrix of shape (n_samples, n_snps).
                 Values should be 0, 1, or 2 representing allele counts.
+            rngs: Optional dropout RNGs for call-time dropout.
 
         Returns:
             Latent representation of shape ``(n_samples, hidden_dims[-1])`` when
@@ -140,7 +153,7 @@ class DifferentiableAncestryEstimator(TemperatureOperator):
         """
         if self.backbone is None:
             return genotypes
-        latent: jnp.ndarray = self.backbone(genotypes)
+        latent: jnp.ndarray = self.backbone(genotypes, rngs=rngs)
         return latent
 
     def compute_ancestry(self, latent: jnp.ndarray) -> jnp.ndarray:
@@ -187,24 +200,20 @@ class DifferentiableAncestryEstimator(TemperatureOperator):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Apply ancestry estimation to genotype data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "genotypes": Genotype matrix (n_samples, n_snps) with values 0/1/2.
-            state: Per-element state (passed through).
-            metadata: Optional metadata (passed through).
             key: Unused.
             stats: Optional statistics dictionary.
 
         Returns:
-            Tuple of (transformed_data, state, metadata) where transformed_data
+            Transformed Element where transformed_data
             contains:
 
                 - "genotypes": Original genotype matrix.
@@ -212,10 +221,12 @@ class DifferentiableAncestryEstimator(TemperatureOperator):
                 - "reconstructed": Reconstructed genotypes (n_samples, n_snps).
                 - "latent": Latent representation.
         """
+        data = element.data
         genotypes = data["genotypes"]
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
 
         # Encode genotypes to latent space
-        latent = self.encode(genotypes)
+        latent = self.encode(genotypes, rngs=rngs)
 
         # Compute ancestry proportions
         ancestry = self.compute_ancestry(latent)
@@ -231,7 +242,7 @@ class DifferentiableAncestryEstimator(TemperatureOperator):
             "latent": latent,
         }
 
-        return output, state, metadata
+        return element.replace(data=output)
 
 
 def create_ancestry_estimator(
@@ -239,7 +250,8 @@ def create_ancestry_estimator(
     n_populations: int,
     hidden_dims: tuple[int, ...] = (128, 64),
     temperature: float = 1.0,
-    dropout_rate: float = 0.1,
+    dropout_rate: float = 0.0,
+    stream_name: str | None = None,
     seed: int = 42,
 ) -> DifferentiableAncestryEstimator:
     """Factory function to create an ancestry estimator.
@@ -249,7 +261,9 @@ def create_ancestry_estimator(
         n_populations: Number of ancestral populations (K).
         hidden_dims: Hidden layer dimensions for encoder.
         temperature: Softmax temperature for ancestry proportions.
-        dropout_rate: Dropout rate for regularization.
+        dropout_rate: Dropout rate; a positive rate needs ``stream_name``.
+        stream_name: The RNG stream dropout draws from (for example ``"dropout"``);
+            setting it makes the operator stochastic.
         seed: Random seed for initialization.
 
     Returns:
@@ -261,7 +275,7 @@ def create_ancestry_estimator(
             n_snps=10000,
             n_populations=5,
         )
-        result, _, _ = estimator.apply({"genotypes": data}, {}, None)
+        result = estimator.apply(Element({"genotypes": data})).data
         ```
     """
     config = AncestryEstimatorConfig(
@@ -270,6 +284,8 @@ def create_ancestry_estimator(
         hidden_dims=hidden_dims,
         temperature=temperature,
         dropout_rate=dropout_rate,
+        stochastic=stream_name is not None,
+        stream_name=stream_name,
     )
 
     return DifferentiableAncestryEstimator(config, rngs=nnx.Rngs(seed))

@@ -23,11 +23,12 @@ import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 
 from diffbio.core.base_operators import TemperatureOperator
 from diffbio.core.graph_utils import compute_cross_squared_distances
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -219,25 +220,21 @@ class DifferentiableHarmony(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply batch correction to cell embeddings.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "embeddings": Cell embeddings (n_cells, n_features)
                 - "batch_labels": Batch assignments (n_cells,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "embeddings": Original embeddings
@@ -247,6 +244,7 @@ class DifferentiableHarmony(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         embeddings = data["embeddings"]
         batch_labels = data["batch_labels"]
         centroids = self.cluster_centroids[...]
@@ -280,4 +278,4 @@ class DifferentiableHarmony(TemperatureOperator):
             "cluster_assignments": final_assignments,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

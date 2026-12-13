@@ -16,6 +16,7 @@ from diffbio.operators.foundation_models.foundation_model import (
     FoundationModelConfig,
     GeneTokenizer,
 )
+from datarax.core.element_batch import Element
 
 # ---------------------------------------------------------------------------
 # Small test dimensions
@@ -159,7 +160,7 @@ class TestDifferentiableFoundationModel:
     ) -> None:
         """Test that apply returns all expected output keys."""
         rp = jax.random.key(0)
-        result, state, metadata = model.apply(sample_data, {}, None, key=rp)
+        result = model.apply(Element(sample_data), key=rp).data
 
         assert "embeddings" in result
         assert "token_embeddings" in result
@@ -176,7 +177,7 @@ class TestDifferentiableFoundationModel:
     ) -> None:
         """Test correct output tensor shapes."""
         rp = jax.random.key(0)
-        result, _, _ = model.apply(sample_data, {}, None, key=rp)
+        result = model.apply(Element(sample_data), key=rp).data
 
         assert result["embeddings"].shape == (N_CELLS, HIDDEN_DIM)
         assert result["token_embeddings"].shape == (N_CELLS, N_GENES, HIDDEN_DIM)
@@ -189,7 +190,7 @@ class TestDifferentiableFoundationModel:
     ) -> None:
         """Test that masked gene expressions are predicted (not NaN/Inf)."""
         rp = jax.random.key(0)
-        result, _, _ = model.apply(sample_data, {}, None, key=rp)
+        result = model.apply(Element(sample_data), key=rp).data
 
         predicted = result["predicted_expression"]
         assert jnp.all(jnp.isfinite(predicted))
@@ -201,7 +202,7 @@ class TestDifferentiableFoundationModel:
     ) -> None:
         """Test that canonical embedding outputs are finite."""
         rp = jax.random.key(0)
-        result, _, _ = model.apply(sample_data, {}, None, key=rp)
+        result = model.apply(Element(sample_data), key=rp).data
 
         assert jnp.all(jnp.isfinite(result["embeddings"]))
         assert jnp.all(jnp.isfinite(result["token_embeddings"]))
@@ -209,7 +210,7 @@ class TestDifferentiableFoundationModel:
     def test_foundation_metadata(self, model, sample_data: dict[str, jax.Array]) -> None:
         """Test canonical foundation-model metadata for the single-cell operator."""
         rp = jax.random.key(0)
-        result, _, _ = model.apply(sample_data, {}, None, key=rp)
+        result = model.apply(Element(sample_data), key=rp).data
         metadata = result["foundation_model"]
 
         assert decode_foundation_text(metadata["model_family"]) == "single_cell_transformer"
@@ -242,7 +243,7 @@ class TestGradientFlow:
 
         def loss_fn(c: jax.Array) -> jax.Array:
             data = {"counts": c, "gene_ids": gene_ids}
-            result, _, _ = model.apply(data, {}, None, key=rp)
+            result = model.apply(Element(data), key=rp).data
             return jnp.mean(result["predicted_expression"] ** 2)
 
         grad = jax.grad(loss_fn)(counts)
@@ -263,7 +264,7 @@ class TestGradientFlow:
 
         def loss_fn(c: jax.Array) -> jax.Array:
             data = {"counts": c, "gene_ids": gene_ids}
-            result, _, _ = model.apply(data, {}, None, key=rp)
+            result = model.apply(Element(data), key=rp).data
             return jnp.mean(result["token_embeddings"] ** 2)
 
         grad = jax.grad(loss_fn)(counts)
@@ -294,7 +295,7 @@ class TestJITCompatibility:
         @jax.jit
         def run(c: jax.Array) -> dict[str, jax.Array]:
             data = {"counts": c, "gene_ids": gene_ids}
-            result, _, _ = model.apply(data, {}, None, key=rp)
+            result = model.apply(Element(data), key=rp).data
             return result
 
         result = run(counts)
@@ -315,7 +316,7 @@ class TestJITCompatibility:
         def grad_fn(c: jax.Array) -> jax.Array:
             def loss(x: jax.Array) -> jax.Array:
                 data = {"counts": x, "gene_ids": gene_ids}
-                result, _, _ = model.apply(data, {}, None, key=rp)
+                result = model.apply(Element(data), key=rp).data
                 return jnp.mean(result["predicted_expression"])
 
             return jax.grad(loss)(c)
@@ -354,7 +355,7 @@ class TestEdgeCases:
         data = {"counts": counts, "gene_ids": gene_ids}
 
         rp = jax.random.key(0)
-        result, _, _ = mdl.apply(data, {}, None, key=rp)
+        result = mdl.apply(Element(data), key=rp).data
 
         assert result["embeddings"].shape == (1, HIDDEN_DIM)
         assert result["token_embeddings"].shape == (1, N_GENES, HIDDEN_DIM)
@@ -382,7 +383,7 @@ class TestEdgeCases:
         data = {"counts": counts, "gene_ids": gene_ids}
 
         rp = jax.random.key(0)
-        result, _, _ = mdl.apply(data, {}, None, key=rp)
+        result = mdl.apply(Element(data), key=rp).data
 
         assert result["predicted_expression"].shape == (N_CELLS, N_GENES)
         assert jnp.all(jnp.isfinite(result["predicted_expression"]))

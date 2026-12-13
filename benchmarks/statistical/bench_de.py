@@ -41,6 +41,7 @@ from diffbio.sources.immune_human import (
     ImmuneHumanConfig,
     ImmuneHumanSource,
 )
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -314,7 +315,7 @@ class DEBenchmark(DiffBioBenchmark):
             model: DifferentiableNBGLM,
             d: dict[str, Any],
         ) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return res["log_likelihood"]
 
         baselines = DE_BASELINES

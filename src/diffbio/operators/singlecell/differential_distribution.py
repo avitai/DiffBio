@@ -21,10 +21,11 @@ import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.constants import EPSILON
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -184,28 +185,24 @@ class DifferentiableDifferentialDistribution(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply differentiable differential distribution testing.
 
         For each gene, computes a soft KS statistic and classifies the
         distributional difference pattern using a learned linear head.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "counts": Gene expression matrix (n_cells, n_genes)
                 - "condition_labels": Binary condition labels (n_cells,)
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "counts": Original expression counts
@@ -216,6 +213,7 @@ class DifferentiableDifferentialDistribution(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
         condition_labels = data["condition_labels"]
 
@@ -237,4 +235,4 @@ class DifferentiableDifferentialDistribution(TemperatureOperator):
             "pattern_labels": pattern_labels,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

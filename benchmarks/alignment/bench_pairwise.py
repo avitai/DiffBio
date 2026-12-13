@@ -32,6 +32,7 @@ from diffbio.operators.alignment.smith_waterman import (
     SmoothSmithWaterman,
 )
 from diffbio.sources.balifam import BalifamConfig, BalifamSource
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +131,7 @@ class PairwiseBenchmark(DiffBioBenchmark):
                 encoded_b = onehot_encode_sequence(truncated_b, len(truncated_b))
 
                 input_data = {"seq1": encoded_a, "seq2": encoded_b}
-                result_data, _, _ = operator.apply(input_data, {}, None)
+                result_data = operator.apply(Element(input_data)).data
 
                 score = float(result_data["score"])
                 family_scores.append(score)
@@ -173,7 +174,7 @@ class PairwiseBenchmark(DiffBioBenchmark):
             data: dict[str, Any],
         ) -> jnp.ndarray:
             """Scalar loss for gradient flow check."""
-            res, _, _ = model.apply(data, {}, None)
+            res = model.apply(Element(data)).data
             return res["score"]
 
         metrics = {
@@ -188,7 +189,7 @@ class PairwiseBenchmark(DiffBioBenchmark):
             "input_data": sample_input,
             "loss_fn": loss_fn,
             "n_items": n_pairs_total,
-            "iterate_fn": lambda: operator.apply(sample_input, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(sample_input)),
             "baselines": PAIRWISE_BASELINES,
             "dataset_info": {
                 "name": "balifam100",

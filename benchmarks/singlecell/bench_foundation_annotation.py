@@ -40,6 +40,7 @@ from diffbio.operators.foundation_models import (
     SingleCellPrecomputedAdapter,
 )
 from diffbio.sources.immune_human import ImmuneHumanConfig, ImmuneHumanSource
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -135,13 +136,13 @@ class SingleCellFoundationAnnotationBenchmark(DiffBioBenchmark):
             if (step + 1) % max(1, n_train_steps // 5) == 0:
                 logger.info("  step %d/%d loss=%.4f", step + 1, n_train_steps, float(train_loss))
 
-        result, _, _ = probe.apply({"embeddings": test_embeddings}, {}, None)
+        result = probe.apply(Element({"embeddings": test_embeddings})).data
         predicted_labels = np.asarray(result["predicted_labels"], dtype=np.int32)
         quality = compute_annotation_metrics(test_labels, predicted_labels)
         quality["train_loss"] = float(train_loss)
 
         def loss_fn(model: LinearEmbeddingProbe, batch_data: dict[str, Any]) -> jnp.ndarray:
-            batch_result, _, _ = model.apply(batch_data, {}, None)
+            batch_result = model.apply(Element(batch_data)).data
             logits = batch_result["logits"]
             batch_labels = train_labels
             log_probs = jax.nn.log_softmax(logits, axis=-1)
@@ -153,7 +154,7 @@ class SingleCellFoundationAnnotationBenchmark(DiffBioBenchmark):
             "input_data": {"embeddings": train_embeddings},
             "loss_fn": loss_fn,
             "n_items": int(test_embeddings.shape[0]),
-            "iterate_fn": lambda: probe.apply({"embeddings": test_embeddings}, {}, None),
+            "iterate_fn": lambda: probe.apply(Element({"embeddings": test_embeddings})),
             "task_name": "cell_annotation",
             "result_data": result_data,
             "dataset_info": {

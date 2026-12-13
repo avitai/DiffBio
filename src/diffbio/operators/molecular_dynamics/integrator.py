@@ -22,6 +22,7 @@ from diffbio.operators.molecular_dynamics.primitives import (
     create_displacement_fn,
     create_energy_fn,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -157,20 +158,16 @@ class MDIntegratorOperator(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Run MD simulation for specified number of steps.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - positions: Initial particle positions (n_particles, dim)
                 - velocities: Initial particle velocities (n_particles, dim)
-            state: Per-element state (passed through).
-            metadata: Optional metadata.
             key: The record's PRNG key; the Langevin thermostat draws its random
                 forces from it and the velocity Verlet integrator needs none.
             stats: Optional statistics dictionary.
@@ -181,6 +178,7 @@ class MDIntegratorOperator(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        data = element.data
         positions = data["positions"]
         velocities = data["velocities"]
         config = self.config
@@ -235,7 +233,7 @@ class MDIntegratorOperator(OperatorModule):
             "trajectory": full_trajectory,
         }
 
-        return result, state, metadata
+        return element.replace(data=result)
 
 
 def create_integrator(

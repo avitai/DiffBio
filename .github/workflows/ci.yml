@@ -37,7 +37,7 @@ jobs:
       - name: Compare this tree with the pull request that produced it
         id: compare
         if: github.event_name == 'push'
-        uses: avitai/substrax/.github/actions/already-tested@a61235ad7f851081efca508285b660a9d7f921ea
+        uses: avitai/substrax/.github/actions/already-tested@9c1b74f8fa3a288676adf6c2f73b54f00c581f0e
 
   quality:
     name: Quality Gate

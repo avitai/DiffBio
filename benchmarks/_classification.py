@@ -11,6 +11,7 @@ from calibrax.metrics.functional.classification import accuracy, f1_score
 from flax import nnx
 
 from diffbio.operators.foundation_models import LinearEmbeddingProbe
+from datarax.core.element_batch import Element
 
 
 def stratified_label_split(
@@ -85,7 +86,7 @@ def create_embedding_probe_train_step() -> Any:
         labels: jax.Array,
     ) -> jax.Array:
         def loss_fn(model_inner: LinearEmbeddingProbe) -> jax.Array:
-            result, _, _ = model_inner.apply({"embeddings": embeddings}, {}, None)
+            result = model_inner.apply(Element({"embeddings": embeddings})).data
             log_probs = jax.nn.log_softmax(result["logits"], axis=-1)
             return -jnp.mean(log_probs[jnp.arange(labels.shape[0]), labels])
 

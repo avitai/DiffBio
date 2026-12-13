@@ -43,6 +43,7 @@ from diffbio.operators.singlecell.soft_clustering import (
     SoftClusteringConfig,
     SoftKMeansClustering,
 )
+from datarax.core.element_batch import Element
 
 
 def generate_synthetic_pbmc_data(
@@ -225,7 +226,7 @@ def _cluster_latent(
         temperature=0.1,
     )
     clusterer = SoftKMeansClustering(config, rngs=nnx.Rngs(seed))
-    result, _, _ = clusterer.apply({"embeddings": latent}, {}, None)
+    result = clusterer.apply(Element({"embeddings": latent})).data
     return result["cluster_labels"]
 
 

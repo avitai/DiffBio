@@ -15,6 +15,7 @@ from datarax.core.operator import OperatorModule
 from flax import nnx
 
 from diffbio.operators._transformer_validation import TransformerEncoderShapeValidationMixin
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -86,17 +87,17 @@ class ContextualEpigenomicsOperator(OperatorModule):
             pos_encoding_type="sinusoidal",
             rngs=rngs,
         )
+        self.transformer.eval()
         self.output_head = nnx.Linear(config.hidden_dim, config.num_outputs, rngs=rngs)
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Apply the contextual epigenomics operator to one batch."""
+        data = element.data
         del key, stats
 
         sequence = jnp.asarray(data["sequence"], dtype=jnp.float32)
@@ -131,7 +132,6 @@ class ContextualEpigenomicsOperator(OperatorModule):
         token_embeddings = self.transformer(
             hidden,
             mask=sequence_mask,
-            deterministic=True,
         )
         masked_token_embeddings = token_embeddings * sequence_mask[..., None]
         pooled_embeddings = masked_token_embeddings.sum(axis=1) / jnp.maximum(
@@ -165,7 +165,7 @@ class ContextualEpigenomicsOperator(OperatorModule):
             result["token_embeddings"] = token_embeddings.squeeze(0)
             result["logits"] = logits.squeeze(0)
 
-        return result, state, metadata
+        return element.replace(data=result)
 
 
 def _canonicalize_contextual_inputs(
@@ -259,7 +259,7 @@ def compute_contextual_epigenomics_loss(
     data: dict[str, Any],
 ) -> dict[str, jnp.ndarray]:
     """Compute supervised plus optional chromatin-guidance losses."""
-    result = model.apply(data, {}, None)[0]
+    result = model.apply(Element(data)).data
     logits = jnp.asarray(result["logits"], dtype=jnp.float32)
     targets = jnp.asarray(data["targets"])
 

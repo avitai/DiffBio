@@ -40,6 +40,7 @@ from diffbio.operators.protein.secondary_structure import (
     SS_LOOP,
     SS_STRAND,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -335,7 +336,7 @@ class SecondaryStructureBenchmark(DiffBioBenchmark):
         # 3. Run prediction
         logger.info("Running DifferentiableSecondaryStructure...")
         input_data: dict[str, Any] = {"coordinates": coords}
-        result, _, _ = operator.apply(input_data, {}, None)
+        result = operator.apply(Element(input_data)).data
         protein_lm_result = _run_protein_lm_context()
 
         ss_indices = result["ss_indices"][0]  # Remove batch dim
@@ -363,7 +364,7 @@ class SecondaryStructureBenchmark(DiffBioBenchmark):
             model: DifferentiableSecondaryStructure,
             d: dict[str, Any],
         ) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["ss_onehot"])
 
         return {
@@ -372,7 +373,7 @@ class SecondaryStructureBenchmark(DiffBioBenchmark):
             "input_data": input_data,
             "loss_fn": loss_fn,
             "n_items": _N_TOTAL,
-            "iterate_fn": lambda: operator.apply(input_data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(input_data)),
             "baselines": SS_BASELINES,
             "dataset_info": {
                 "name": "ideal_structures",
@@ -418,14 +419,14 @@ def _run_protein_lm_context() -> dict[str, Any]:
         adapter_mode=AdapterMode.FROZEN_ENCODER,
     )
     encoder = TransformerSequenceEncoder(encoder_config, rngs=nnx.Rngs(7))
-    result, _, _ = encoder.apply(
-        {
-            "sequence": protein_one_hot,
-            "attention_mask": attention_mask,
-        },
-        {},
-        None,
-    )
+    result = encoder.apply(
+        Element(
+            {
+                "sequence": protein_one_hot,
+                "attention_mask": attention_mask,
+            }
+        )
+    ).data
     return result
 
 

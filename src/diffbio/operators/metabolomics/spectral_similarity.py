@@ -28,8 +28,11 @@ import jax
 import jax.numpy as jnp
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
-from datarax.core.operator import OperatorModule
+from datarax.core.element_batch import Element
+from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
+
+from diffbio.configs import require_stochastic_for_dropout
 
 logger = logging.getLogger(__name__)
 
@@ -54,10 +57,15 @@ class SpectralSimilarityConfig(OperatorConfig):
     n_bins: int = 1000
     embedding_dim: int = 200
     hidden_dims: tuple[int, ...] = (512, 256)
-    dropout_rate: float = 0.2
+    dropout_rate: float = 0.0
     min_mz: float = 0.0
     max_mz: float = 1000.0
     use_batch_norm: bool = True
+
+    def __post_init__(self) -> None:
+        """Validate configuration."""
+        super().__post_init__()
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class DifferentiableSpectralSimilarity(OperatorModule):
@@ -117,7 +125,12 @@ class DifferentiableSpectralSimilarity(OperatorModule):
             rngs=rngs,
         )
 
-    def encode(self, spectra: jnp.ndarray) -> jnp.ndarray:
+    def encode(
+        self,
+        spectra: jnp.ndarray,
+        *,
+        rngs: nnx.Rngs | None = None,
+    ) -> jnp.ndarray:
         """Encode binned spectra into embeddings.
 
         BatchNorm and Dropout respect the model's train/eval mode:
@@ -126,11 +139,12 @@ class DifferentiableSpectralSimilarity(OperatorModule):
 
         Args:
             spectra: Binned spectra with shape (n_spectra, n_bins).
+            rngs: Optional dropout RNGs for call-time dropout.
 
         Returns:
             Embeddings with shape (n_spectra, embedding_dim).
         """
-        backbone_output = self.backbone(spectra)
+        backbone_output = self.backbone(spectra, rngs=rngs)
         if isinstance(backbone_output, tuple):
             raise TypeError("Spectral similarity backbone must return a single tensor output.")
         return backbone_output
@@ -165,12 +179,10 @@ class DifferentiableSpectralSimilarity(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Apply the spectral similarity operator.
 
         The operator supports two input modes:
@@ -184,19 +196,19 @@ class DifferentiableSpectralSimilarity(OperatorModule):
            Output: {"similarity_scores": (n,), "embeddings_a": ..., "embeddings_b": ...}
 
         Args:
-            data: Input data dictionary with spectra.
-            state: Per-element state (passed through).
-            metadata: Optional metadata (passed through).
+            element: Input element with ``data``: Input data dictionary with spectra.
             key: Unused.
             stats: Optional statistics (unused).
 
         Returns:
-            Tuple of (output_data, state, metadata).
+            Transformed Element.
         """
+        data = element.data
         if "spectra" in data:
             # Single spectra mode: compute embeddings
             spectra = data["spectra"]
-            embeddings = self.encode(spectra)
+            rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
+            embeddings = self.encode(spectra, rngs=rngs)
 
             output = {**data, "embeddings": embeddings}
 
@@ -204,9 +216,16 @@ class DifferentiableSpectralSimilarity(OperatorModule):
             # Paired spectra mode: compute similarity
             spectra_a = data["spectra_a"]
             spectra_b = data["spectra_b"]
+            if self.stochastic:
+                key_a, key_b = jax.random.split(require_key(key, self))
+                rngs_a: nnx.Rngs | None = nnx.Rngs(dropout=key_a)
+                rngs_b: nnx.Rngs | None = nnx.Rngs(dropout=key_b)
+            else:
+                rngs_a = None
+                rngs_b = None
 
-            embeddings_a = self.encode(spectra_a)
-            embeddings_b = self.encode(spectra_b)
+            embeddings_a = self.encode(spectra_a, rngs=rngs_a)
+            embeddings_b = self.encode(spectra_b, rngs=rngs_b)
 
             similarity_scores = self.cosine_similarity(embeddings_a, embeddings_b)
 
@@ -222,7 +241,7 @@ class DifferentiableSpectralSimilarity(OperatorModule):
                 "Input must contain either 'spectra' or both 'spectra_a' and 'spectra_b'"
             )
 
-        return output, state, metadata
+        return element.replace(data=output)
 
 
 def bin_spectrum(
@@ -285,7 +304,8 @@ def create_spectral_similarity(
     n_bins: int = 1000,
     embedding_dim: int = 200,
     hidden_dims: tuple[int, ...] = (512, 256),
-    dropout_rate: float = 0.2,
+    dropout_rate: float = 0.0,
+    stream_name: str | None = None,
     seed: int = 42,
 ) -> DifferentiableSpectralSimilarity:
     """Factory function to create a spectral similarity operator.
@@ -294,7 +314,9 @@ def create_spectral_similarity(
         n_bins: Number of m/z bins. Default 1000.
         embedding_dim: Embedding dimension. Default 200.
         hidden_dims: Hidden layer dimensions. Default (512, 256).
-        dropout_rate: Dropout rate. Default 0.2.
+        dropout_rate: Dropout rate; a positive rate needs ``stream_name``.
+        stream_name: The RNG stream dropout draws from (for example ``"dropout"``);
+            setting it makes the operator stochastic.
         seed: Random seed. Default 42.
 
     Returns:
@@ -304,7 +326,7 @@ def create_spectral_similarity(
         ```python
         operator = create_spectral_similarity(n_bins=500, embedding_dim=128)
         spectra = jax.random.uniform(jax.random.PRNGKey(0), (10, 500))
-        result, _, _ = operator.apply({"spectra": spectra}, {}, None)
+        result = operator.apply(Element({"spectra": spectra})).data
         ```
     """
     config = SpectralSimilarityConfig(
@@ -312,5 +334,7 @@ def create_spectral_similarity(
         embedding_dim=embedding_dim,
         hidden_dims=hidden_dims,
         dropout_rate=dropout_rate,
+        stochastic=stream_name is not None,
+        stream_name=stream_name,
     )
     return DifferentiableSpectralSimilarity(config, rngs=nnx.Rngs(seed))

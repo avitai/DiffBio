@@ -22,6 +22,7 @@ from substrax.rng import key_from
 
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -207,31 +208,28 @@ class DifferentiableMotifDiscovery(TemperatureOperator):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply motif discovery to sequence data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - 'sequence': One-hot encoded sequence(s) of shape
                   (length, alphabet_size) or (batch, length, alphabet_size)
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains:
+            Transformed Element where output_data contains:
 
                 - 'sequence': Original sequence data
                 - 'motif_scores': Log-odds scores at each position
                 - 'motif_positions': Soft motif occurrence indicators
                 - 'pwm': Current Position Weight Matrix
         """
+        data = element.data
         del key, stats  # Unused
 
         sequence = data["sequence"]
@@ -248,4 +246,4 @@ class DifferentiableMotifDiscovery(TemperatureOperator):
 
         output_data = {**data, **result}
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

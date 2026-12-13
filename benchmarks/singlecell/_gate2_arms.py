@@ -36,6 +36,7 @@ from diffbio.operators.normalization.soft_pca import (
     SoftComponentSelectionConfig,
 )
 from diffbio.pipelines.minibatch_training import MiniBatchConfig, train_minibatch
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,19 +122,19 @@ def per_class_f1(predictions: np.ndarray, targets: np.ndarray, n_classes: int) -
 
 def _probe_forward(model: LinearEmbeddingProbe, features: jnp.ndarray) -> jnp.ndarray:
     """Return the probe logits for pre-projected embeddings."""
-    return model.apply({"embeddings": features}, {}, None)[0]["logits"]
+    return model.apply(Element({"embeddings": features})).data["logits"]
 
 
 def _project_probe_forward(model: _ProjectionProbe, features: jnp.ndarray) -> jnp.ndarray:
     """Project the scaled features then return the probe logits."""
-    projected = model.projection.apply({"features": features}, {}, None)[0]["projection"]
-    return model.probe.apply({"embeddings": projected}, {}, None)[0]["logits"]
+    projected = model.projection.apply(Element({"features": features})).data["projection"]
+    return model.probe.apply(Element({"embeddings": projected})).data["logits"]
 
 
 def _soft_probe_forward(model: _SoftDimensionProbe, features: jnp.ndarray) -> jnp.ndarray:
     """Soft-gate the PCA components then return the probe logits."""
-    gated = model.selector.apply({"projection": features}, {}, None)[0]["projection"]
-    return model.probe.apply({"embeddings": gated}, {}, None)[0]["logits"]
+    gated = model.selector.apply(Element({"projection": features})).data["projection"]
+    return model.probe.apply(Element({"embeddings": gated})).data["logits"]
 
 
 def _evaluate(

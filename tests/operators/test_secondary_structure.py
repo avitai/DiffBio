@@ -13,6 +13,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 class TestSecondaryStructureConfig:
@@ -175,7 +176,7 @@ class TestSecondaryStructureAssignment:
         coords = jax.random.uniform(jax.random.PRNGKey(0), (1, n_residues, 4, 3)) * 10
 
         data = {"coordinates": coords}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # One-hot encoded: (batch, n_residues, 3) for H, E, -
         assert "ss_onehot" in result
@@ -187,7 +188,7 @@ class TestSecondaryStructureAssignment:
         coords = jax.random.uniform(jax.random.PRNGKey(0), (1, n_residues, 4, 3)) * 10
 
         data = {"coordinates": coords}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         ss_onehot = result["ss_onehot"]
         sums = jnp.sum(ss_onehot, axis=-1)
@@ -200,7 +201,7 @@ class TestSecondaryStructureAssignment:
         coords = jax.random.uniform(jax.random.PRNGKey(0), (1, n_residues, 4, 3)) * 10
 
         data = {"coordinates": coords}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         # Hard assignments should be 0, 1, or 2
         hard_assignments = jnp.argmax(result["ss_onehot"], axis=-1)
@@ -236,7 +237,7 @@ class TestDifferentiableSecondaryStructure:
         coords = jax.random.uniform(jax.random.PRNGKey(0), (1, n_residues, 4, 3)) * 10
 
         data = {"coordinates": coords}
-        result, state, metadata = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert "coordinates" in result
         assert "ss_onehot" in result
@@ -249,7 +250,7 @@ class TestDifferentiableSecondaryStructure:
         coords = jax.random.uniform(jax.random.PRNGKey(0), (batch_size, n_residues, 4, 3)) * 10
 
         data = {"coordinates": coords}
-        result, _, _ = operator.apply(data, {}, None)
+        result = operator.apply(Element(data)).data
 
         assert result["ss_onehot"].shape == (batch_size, n_residues, 3)
         assert result["hbond_map"].shape == (batch_size, n_residues, n_residues)
@@ -261,7 +262,7 @@ class TestDifferentiableSecondaryStructure:
 
         def loss_fn(coords):
             data = {"coordinates": coords}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
             return result["ss_onehot"].sum()
 
         grads = jax.grad(loss_fn)(coords)
@@ -277,10 +278,10 @@ class TestDifferentiableSecondaryStructure:
 
         @nnx.jit
         def apply_jit(model, data):
-            return model.apply(data, {}, None)
+            return model.apply(Element(data))
 
         data = {"coordinates": coords}
-        result, _, _ = apply_jit(operator, data)
+        result = (apply_jit(operator, data)).data
 
         assert result["ss_onehot"].shape == (1, n_residues, 3)
 
@@ -290,7 +291,7 @@ class TestDifferentiableSecondaryStructure:
             coords = jax.random.uniform(jax.random.PRNGKey(n_residues), (1, n_residues, 4, 3)) * 10
 
             data = {"coordinates": coords}
-            result, _, _ = operator.apply(data, {}, None)
+            result = operator.apply(Element(data)).data
 
             assert result["ss_onehot"].shape == (1, n_residues, 3)
 

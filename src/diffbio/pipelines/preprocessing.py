@@ -19,7 +19,6 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array
 
 from diffbio.operators.preprocessing import (
     AdapterRemovalConfig,
@@ -34,6 +33,7 @@ from diffbio.operators.quality_filter import (
     QualityFilterConfig,
 )
 from diffbio.utils.quality import apply_quality_filter
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -159,27 +159,24 @@ class PreprocessingPipeline(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Array],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Array], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Apply the full preprocessing pipeline to reads.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - reads: Float[Array, "num_reads read_length 4"]
                 - quality: Float[Array, "num_reads read_length"]
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
             key: Unused.
             stats: Optional statistics dict.
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains
+            Transformed Element where output_data contains
             all input keys plus preprocessed outputs.
         """
+        data = element.data
         reads = data["reads"]
         quality = data["quality"]
         num_reads = reads.shape[0]
@@ -196,7 +193,7 @@ class PreprocessingPipeline(OperatorModule):
             def apply_adapter_removal(read, quality):
                 """Apply adapter removal to a single read."""
                 adapter_data = {"sequence": read, "quality_scores": quality}
-                adapter_result, _, _ = self.adapter_removal.apply(adapter_data, {}, None)
+                adapter_result = self.adapter_removal.apply(Element(adapter_data)).data
                 return adapter_result["sequence"], adapter_result["quality_scores"]
 
             filtered_reads, filtered_quality = jax.vmap(apply_adapter_removal)(
@@ -216,7 +213,7 @@ class PreprocessingPipeline(OperatorModule):
             def apply_error_correction(read, quality):
                 """Apply error correction to a single read."""
                 ec_data = {"sequence": read, "quality_scores": quality}
-                ec_result, _, _ = self.error_correction.apply(ec_data, {}, None)
+                ec_result = self.error_correction.apply(Element(ec_data)).data
                 return ec_result["sequence"]
 
             filtered_reads = jax.vmap(apply_error_correction)(filtered_reads, filtered_quality)
@@ -229,7 +226,7 @@ class PreprocessingPipeline(OperatorModule):
             "read_weights": read_weights,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)
 
 
 def create_preprocessing_pipeline(

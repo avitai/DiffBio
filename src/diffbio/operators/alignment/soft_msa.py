@@ -26,13 +26,14 @@ import jax.numpy as jnp
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core.base_operators import TemperatureOperator
 from diffbio.utils.nn_utils import (
     ARTIFEX_GELU_MLP_KWARGS,
     ARTIFEX_GELU_NO_OUTPUT_MLP_KWARGS,
 )
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -334,24 +335,20 @@ class SoftProgressiveMSA(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply soft progressive MSA.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "sequences": Input sequences (n_seqs, seq_len, alphabet_size)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "sequences": Original sequences
@@ -362,6 +359,7 @@ class SoftProgressiveMSA(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         sequences = data["sequences"]
         n_seqs = sequences.shape[0]
 
@@ -414,4 +412,4 @@ class SoftProgressiveMSA(TemperatureOperator):
             "consensus_profile": consensus,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

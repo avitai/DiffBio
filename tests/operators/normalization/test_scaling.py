@@ -17,6 +17,7 @@ from diffbio.operators.normalization.scaling import (
     ScalerConfig,
     standardize_features,
 )
+from datarax.core.element_batch import Element
 
 _CLIP = 10.0
 
@@ -121,7 +122,7 @@ def test_operator_apply_is_vmap_batchable() -> None:
     operator = _operator()
 
     def one(matrix: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = operator.apply({"features": matrix}, {}, None)
+        output = operator.apply(Element({"features": matrix})).data
         return output["features"]
 
     out = jax.vmap(one)(batch)
@@ -135,7 +136,7 @@ def test_operator_is_nnx_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: DifferentiableScaler, matrix: jnp.ndarray) -> jnp.ndarray:
-        output, _, _ = module.apply({"features": matrix}, {}, None)
+        output = module.apply(Element({"features": matrix})).data
         return output["features"]
 
     result = run(operator, features)
@@ -175,7 +176,7 @@ def test_config_rejects_non_positive_clip() -> None:
 def test_operator_apply_overwrites_features_and_passes_through() -> None:
     features = _features(40, 10, seed=12)
     operator = _operator()
-    output, _, _ = operator.apply({"features": features, "labels": jnp.arange(40)}, {}, None)
+    output = operator.apply(Element({"features": features, "labels": jnp.arange(40)})).data
     assert output["features"].shape == (40, 10)
     assert "labels" in output
     assert float(jnp.max(jnp.abs(output["features"]))) <= _CLIP + 1e-4

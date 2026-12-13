@@ -29,8 +29,8 @@ import jax.numpy as jnp
 from flax import nnx
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
-from datarax.typing import Element
+from datarax.core.data_source import DataSourceModule, RecordIdentity
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +195,11 @@ class MolNetSource(DataSourceModule):
     """
 
     # Annotate data storage for Flax NNX
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
+
     _data: list = nnx.data()
 
     def __init__(
@@ -441,12 +446,13 @@ class MolNetSource(DataSourceModule):
             y = self._parse_labels(row, resolved_label_cols)
 
             element = Element(
-                data={"smiles": smiles, "y": y},
-                state={},
-                metadata={  # pyright: ignore[reportArgumentType]
+                data={
+                    "smiles": smiles,
+                    "y": y,
                     "idx": idx,
                     "dataset": self.config.dataset_name,
                 },
+                state={},
             )
             elements.append(element)
 

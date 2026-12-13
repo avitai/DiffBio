@@ -4,7 +4,7 @@ import logging
 
 import jax
 
-from datarax.typing import Element
+from datarax.core.element_batch import Element
 
 from diffbio.sources._batch_iteration import next_batch, reset_iteration_state
 

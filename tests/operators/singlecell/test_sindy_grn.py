@@ -12,6 +12,7 @@ from diffbio.operators.singlecell.sindy_grn import (
     SINDyGRNOperator,
     build_polynomial_library,
 )
+from datarax.core.element_batch import Element
 
 
 @pytest.fixture()
@@ -77,7 +78,7 @@ class TestSINDyGRNOperator:
         config = SINDyGRNConfig(n_genes=5, polynomial_degree=1)
         op = SINDyGRNOperator(config, rngs=rngs)
         data = {"counts": simple_counts}
-        result, state, meta = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert "grn_coefficients" in result
         assert "grn_equations" in result
         assert "counts" in result  # original data preserved
@@ -86,7 +87,7 @@ class TestSINDyGRNOperator:
         """Coefficient matrix has correct shape."""
         config = SINDyGRNConfig(n_genes=5, polynomial_degree=1)
         op = SINDyGRNOperator(config, rngs=rngs)
-        result, _, _ = op.apply({"counts": simple_counts}, {}, None)
+        result = op.apply(Element({"counts": simple_counts})).data
         coeff = result["grn_coefficients"]
         # For degree=1: library has 5 features, output has 5 genes
         assert coeff.shape == (5, 5)
@@ -95,11 +96,11 @@ class TestSINDyGRNOperator:
         """Higher sparsity threshold produces more zeros."""
         config_sparse = SINDyGRNConfig(n_genes=5, polynomial_degree=1, sparsity_threshold=10.0)
         op_sparse = SINDyGRNOperator(config_sparse, rngs=rngs)
-        result_sparse, _, _ = op_sparse.apply({"counts": simple_counts}, {}, None)
+        result_sparse = op_sparse.apply(Element({"counts": simple_counts})).data
 
         config_dense = SINDyGRNConfig(n_genes=5, polynomial_degree=1, sparsity_threshold=0.001)
         op_dense = SINDyGRNOperator(config_dense, rngs=rngs)
-        result_dense, _, _ = op_dense.apply({"counts": simple_counts}, {}, None)
+        result_dense = op_dense.apply(Element({"counts": simple_counts})).data
 
         sparse_zeros = jnp.sum(jnp.abs(result_sparse["grn_coefficients"]) < 0.01)
         dense_zeros = jnp.sum(jnp.abs(result_dense["grn_coefficients"]) < 0.01)
@@ -111,7 +112,7 @@ class TestSINDyGRNOperator:
         op = SINDyGRNOperator(config, rngs=rngs)
 
         def loss_fn(counts: jnp.ndarray) -> jnp.ndarray:
-            result, _, _ = op.apply({"counts": counts}, {}, None)
+            result = op.apply(Element({"counts": counts})).data
             return jnp.sum(result["grn_coefficients"] ** 2)
 
         grads = jax.grad(loss_fn)(simple_counts)
@@ -126,7 +127,7 @@ class TestSINDyGRNOperator:
 
         @jax.jit
         def compute(counts: jnp.ndarray) -> jnp.ndarray:
-            result, _, _ = op.apply({"counts": counts}, {}, None)
+            result = op.apply(Element({"counts": counts})).data
             return result["grn_coefficients"]
 
         coefficients = compute(simple_counts)
@@ -137,7 +138,7 @@ class TestSINDyGRNOperator:
         """Degree-2 produces larger coefficient matrix."""
         config = SINDyGRNConfig(n_genes=5, polynomial_degree=2)
         op = SINDyGRNOperator(config, rngs=rngs)
-        result, _, _ = op.apply({"counts": simple_counts}, {}, None)
+        result = op.apply(Element({"counts": simple_counts})).data
         coeff = result["grn_coefficients"]
         # Library has 5 + 15 = 20 features for degree=2 with 5 genes
         # But coefficient matrix maps library_size -> n_genes

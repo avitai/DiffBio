@@ -16,6 +16,7 @@ from diffbio.operators.singlecell.imputation import (
     DiffusionImputerConfig,
     TransformerDenoiserConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestDiffusionImputerConfig:
@@ -72,7 +73,7 @@ class TestDifferentiableDiffusionImputer:
     ) -> None:
         """Test that apply returns imputed_counts and diffusion_operator."""
         op = DifferentiableDiffusionImputer(default_config, rngs=rngs)
-        result, state, metadata = op.apply(noisy_counts, {}, None)
+        result = op.apply(Element(noisy_counts)).data
 
         assert "imputed_counts" in result
         assert "diffusion_operator" in result
@@ -87,7 +88,7 @@ class TestDifferentiableDiffusionImputer:
     ) -> None:
         """Test correct output shapes."""
         op = DifferentiableDiffusionImputer(default_config, rngs=rngs)
-        result, _, _ = op.apply(noisy_counts, {}, None)
+        result = op.apply(Element(noisy_counts)).data
 
         n_cells, n_genes = noisy_counts["counts"].shape
         assert result["imputed_counts"].shape == (n_cells, n_genes)
@@ -106,7 +107,7 @@ class TestDifferentiableDiffusionImputer:
 
         config = DiffusionImputerConfig(n_neighbors=10, diffusion_t=3)
         op = DifferentiableDiffusionImputer(config, rngs=rngs)
-        result, _, _ = op.apply({"counts": noisy}, {}, None)
+        result = op.apply(Element({"counts": noisy})).data
 
         input_var = jnp.var(noisy, axis=0).mean()
         imputed_var = jnp.var(result["imputed_counts"], axis=0).mean()
@@ -120,7 +121,7 @@ class TestDifferentiableDiffusionImputer:
     ) -> None:
         """Test that overall mean is approximately preserved."""
         op = DifferentiableDiffusionImputer(default_config, rngs=rngs)
-        result, _, _ = op.apply(noisy_counts, {}, None)
+        result = op.apply(Element(noisy_counts)).data
 
         input_mean = jnp.mean(noisy_counts["counts"], axis=0)
         imputed_mean = jnp.mean(result["imputed_counts"], axis=0)
@@ -135,7 +136,7 @@ class TestDifferentiableDiffusionImputer:
 
         config = DiffusionImputerConfig(n_neighbors=5, diffusion_t=2)
         op = DifferentiableDiffusionImputer(config, rngs=rngs)
-        result, _, _ = op.apply({"counts": clean}, {}, None)
+        result = op.apply(Element({"counts": clean})).data
 
         assert jnp.allclose(result["imputed_counts"], clean, atol=1e-3)
 
@@ -155,7 +156,7 @@ class TestGradientFlow:
         counts = jnp.abs(jax.random.normal(key, (15, 8))) + 0.1
 
         def loss_fn(c: jax.Array) -> jax.Array:
-            result, _, _ = op.apply({"counts": c}, {}, None)
+            result = op.apply(Element({"counts": c})).data
             return jnp.sum(result["imputed_counts"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -176,7 +177,7 @@ class TestGradientFlow:
         # Even without learnable params, value_and_grad should not raise
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableDiffusionImputer) -> jax.Array:
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return jnp.sum(result["imputed_counts"])
 
         loss, grads = loss_fn(op)
@@ -203,9 +204,10 @@ class TestJITCompatibility:
             d: dict[str, jax.Array],
             s: dict,
         ) -> tuple:
-            return op.apply(d, s, None)
+            return op.apply(Element(d, state=s))
 
-        result, _, _ = jit_apply(data, {})
+        result = (jit_apply(data, {})).data
+
         assert jnp.isfinite(result["imputed_counts"]).all()
 
     def test_jit_gradient(self, rngs: nnx.Rngs, config: DiffusionImputerConfig) -> None:
@@ -217,7 +219,7 @@ class TestJITCompatibility:
         @jax.jit
         def grad_fn(c: jax.Array) -> jax.Array:
             def loss(x: jax.Array) -> jax.Array:
-                result, _, _ = op.apply({"counts": x}, {}, None)
+                result = op.apply(Element({"counts": x})).data
                 return jnp.sum(result["imputed_counts"])
 
             return jax.grad(loss)(c)
@@ -236,7 +238,7 @@ class TestEdgeCases:
         key = jax.random.key(0)
         counts = jnp.abs(jax.random.normal(key, (5, 4))) + 0.1
 
-        result, _, _ = op.apply({"counts": counts}, {}, None)
+        result = op.apply(Element({"counts": counts})).data
         assert result["imputed_counts"].shape == (5, 4)
         assert jnp.isfinite(result["imputed_counts"]).all()
 
@@ -247,7 +249,7 @@ class TestEdgeCases:
         key = jax.random.key(0)
         counts = jnp.abs(jax.random.normal(key, (10, 6))) + 0.1
 
-        result, _, _ = op.apply({"counts": counts}, {}, None)
+        result = op.apply(Element({"counts": counts})).data
         assert jnp.allclose(result["imputed_counts"], counts, atol=1e-5)
 
     def test_diffusion_t_one(self, rngs: nnx.Rngs) -> None:
@@ -257,7 +259,7 @@ class TestEdgeCases:
         key = jax.random.key(0)
         counts = jnp.abs(jax.random.normal(key, (10, 6))) + 0.1
 
-        result, _, _ = op.apply({"counts": counts}, {}, None)
+        result = op.apply(Element({"counts": counts})).data
         # With t=1 and noisy data, result should differ from input
         assert not jnp.allclose(result["imputed_counts"], counts, atol=1e-3)
         assert jnp.isfinite(result["imputed_counts"]).all()
@@ -329,7 +331,7 @@ class TestDifferentiableTransformerDenoiser:
         op = DifferentiableTransformerDenoiser(config, rngs=rngs)
         rng = jax.random.key(99)
         rp = rng
-        result, _, _ = op.apply(sample_data, {}, None, key=rp)
+        result = op.apply(Element(sample_data), key=rp).data
 
         assert "imputed_counts" in result
         # Original data preserved
@@ -346,7 +348,7 @@ class TestDifferentiableTransformerDenoiser:
         op = DifferentiableTransformerDenoiser(config, rngs=rngs)
         rng = jax.random.key(99)
         rp = rng
-        result, _, _ = op.apply(sample_data, {}, None, key=rp)
+        result = op.apply(Element(sample_data), key=rp).data
 
         assert result["imputed_counts"].shape == (N_CELLS, N_GENES)
 
@@ -360,7 +362,7 @@ class TestDifferentiableTransformerDenoiser:
         op = DifferentiableTransformerDenoiser(config, rngs=rngs)
         rng = jax.random.key(99)
         rp = rng
-        result, _, _ = op.apply(sample_data, {}, None, key=rp)
+        result = op.apply(Element(sample_data), key=rp).data
 
         assert jnp.isfinite(result["imputed_counts"]).all()
 
@@ -374,7 +376,7 @@ class TestDifferentiableTransformerDenoiser:
         op = DifferentiableTransformerDenoiser(config, rngs=rngs)
         rng = jax.random.key(99)
         rp = rng
-        result, _, _ = op.apply(sample_data, {}, None, key=rp)
+        result = op.apply(Element(sample_data), key=rp).data
 
         imputed = result["imputed_counts"]
         mask = result["mask"]
@@ -413,7 +415,7 @@ class TestTransformerDenoiserGradientFlow:
 
         def loss_fn(c: jax.Array) -> jax.Array:
             data = {"counts": c, "gene_ids": gene_ids}
-            result, _, _ = op.apply(data, {}, None, key=rp)
+            result = op.apply(Element(data), key=rp).data
             return jnp.sum(result["imputed_counts"])
 
         grad = jax.grad(loss_fn)(counts)
@@ -437,7 +439,7 @@ class TestTransformerDenoiserGradientFlow:
         def loss_fn(
             model: DifferentiableTransformerDenoiser,
         ) -> jax.Array:
-            result, _, _ = model.apply(data, {}, None, key=rp)
+            result = model.apply(Element(data), key=rp).data
             return jnp.sum(result["imputed_counts"])
 
         loss, grads = loss_fn(op)
@@ -477,9 +479,10 @@ class TestTransformerDenoiserJIT:
             d: dict[str, jax.Array],
             key: jax.Array | None,
         ) -> tuple:
-            return op.apply(d, {}, None, key=key)
+            return op.apply(Element(d), key=key)
 
-        result, _, _ = jit_apply(data, rp)
+        result = (jit_apply(data, rp)).data
+
         assert jnp.isfinite(result["imputed_counts"]).all()
 
     def test_jit_gradient(self, config: TransformerDenoiserConfig) -> None:
@@ -496,7 +499,7 @@ class TestTransformerDenoiserJIT:
         def grad_fn(c: jax.Array) -> jax.Array:
             def loss(x: jax.Array) -> jax.Array:
                 data = {"counts": x, "gene_ids": gene_ids}
-                result, _, _ = op.apply(data, {}, None, key=rp)
+                result = op.apply(Element(data), key=rp).data
                 return jnp.sum(result["imputed_counts"])
 
             return jax.grad(loss)(c)
@@ -527,7 +530,7 @@ class TestTransformerDenoiserEdgeCases:
         rng = jax.random.key(99)
         rp = rng
 
-        result, _, _ = op.apply(data, {}, None, key=rp)
+        result = op.apply(Element(data), key=rp).data
         assert result["imputed_counts"].shape == (1, N_GENES)
         assert jnp.isfinite(result["imputed_counts"]).all()
 
@@ -550,7 +553,7 @@ class TestTransformerDenoiserEdgeCases:
         rng = jax.random.key(99)
         rp = rng
 
-        result, _, _ = op.apply(data, {}, None, key=rp)
+        result = op.apply(Element(data), key=rp).data
         # With mask_ratio=0, no genes are masked so imputed == original counts
         # (the unmasked positions are kept from original counts)
         assert jnp.allclose(result["imputed_counts"], counts, atol=1e-5)

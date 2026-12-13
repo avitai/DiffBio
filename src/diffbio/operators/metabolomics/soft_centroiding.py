@@ -25,6 +25,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 _DEFAULT_SNTHRESH = 3.0
 _DEFAULT_PEAK_WIDTH = 2.0
@@ -147,18 +148,15 @@ class SoftCentroider(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Soft-centroid ``data["intensity"]`` and add peak weights, profile, and centroid.
 
         Args:
-            data: Dictionary containing ``"intensity"`` ``(n_points,)`` for one spectrum.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"intensity"``
+                ``(n_points,)`` for one spectrum.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -167,6 +165,7 @@ class SoftCentroider(OperatorModule):
             ``"peak_weights"`` (soft mask in ``[0, 1]``), ``"centroided"`` (the gated
             profile), and ``"centroid_mz"`` (the intensity-weighted peak position).
         """
+        data = element.data
         del key, stats
         config: SoftCentroiderConfig = self.config
         snthresh = jax.nn.softplus(self.raw_snthresh[...])
@@ -192,4 +191,4 @@ class SoftCentroider(OperatorModule):
             "centroided": centroided,
             "centroid_mz": centroid_mz,
         }
-        return output_data, state, metadata
+        return element.replace(data=output_data)

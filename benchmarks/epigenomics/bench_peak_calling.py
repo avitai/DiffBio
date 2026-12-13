@@ -44,6 +44,7 @@ from diffbio.sources.encode_peaks import (
     ENCODEPeakConfig,
     ENCODEPeakSource,
 )
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -291,7 +292,7 @@ class PeakCallingBenchmark(DiffBioBenchmark):
             target: jax.Array,
         ) -> jax.Array:
             def _loss(m: DifferentiablePeakCaller) -> jax.Array:
-                res, _, _ = m.apply(data, {}, None)
+                res = m.apply(Element(data)).data
                 probs = res["peak_probabilities"]
                 return jnp.mean(optax.sigmoid_binary_cross_entropy(probs, target))
 
@@ -304,7 +305,7 @@ class PeakCallingBenchmark(DiffBioBenchmark):
             if (step + 1) % 50 == 0:
                 logger.info("  step %d/%d  loss=%.4f", step + 1, n_steps, float(loss_val))
 
-        result, _, _ = operator.apply(input_data, {}, None)
+        result = operator.apply(Element(input_data)).data
 
         # 5. Threshold peak_probabilities to get binary predictions
         peak_probs = np.asarray(result["peak_probabilities"])
@@ -320,7 +321,7 @@ class PeakCallingBenchmark(DiffBioBenchmark):
             model: DifferentiablePeakCaller,
             d: dict[str, Any],
         ) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["peak_probabilities"])
 
         return {
@@ -329,7 +330,7 @@ class PeakCallingBenchmark(DiffBioBenchmark):
             "input_data": input_data,
             "loss_fn": loss_fn,
             "n_items": region_length,
-            "iterate_fn": lambda: operator.apply(input_data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(input_data)),
             "baselines": PEAK_CALLING_BASELINES,
             "dataset_info": {
                 "name": "ENCODE_CTCF_K562",

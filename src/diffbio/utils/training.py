@@ -16,6 +16,7 @@ from calibrax.metrics.functional import softmax_cross_entropy  # noqa: F401 - th
 from flax import nnx
 from jaxtyping import Array, Float
 from substrax.optim import OptimizerConfig, create_optimizer
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ class Trainer:
             def compute_loss(model_inner: OperatorModule):
                 """Apply the pipeline and compute the loss for gradient computation."""
                 # Apply pipeline
-                result_data, _, _ = model_inner.apply(batch_data, {}, None)
+                result_data = model_inner.apply(Element(batch_data)).data
                 # Compute loss
                 loss = loss_fn(result_data, targets)
                 return loss

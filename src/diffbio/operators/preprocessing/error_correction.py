@@ -24,10 +24,11 @@ import jax.numpy as jnp
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core.base_operators import TemperatureOperator
 from diffbio.utils.nn_utils import init_learnable_param
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -232,28 +233,24 @@ class SoftErrorCorrection(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply error correction to sequence data.
 
         This method corrects each position in the sequence using the
         neural network model, producing soft corrected base probabilities.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "sequence": One-hot encoded sequence (length, alphabet_size)
                 - "quality_scores": Phred quality scores (length,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "sequence": Corrected soft one-hot sequence
@@ -262,6 +259,7 @@ class SoftErrorCorrection(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         sequence = data["sequence"]
         quality_scores = data["quality_scores"]
         seq_len = sequence.shape[0]
@@ -283,4 +281,4 @@ class SoftErrorCorrection(TemperatureOperator):
             "correction_confidence": confidence,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

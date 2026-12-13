@@ -8,6 +8,7 @@ from typing import Any, Protocol, TypedDict, runtime_checkable
 
 import jax
 from jaxtyping import Array, Float
+from datarax.core.element_batch import Element
 
 # =============================================================================
 # Type Aliases for Scalar Values
@@ -146,8 +147,8 @@ StateDict = dict[str, Any]
 MetadataDict = dict[str, Any] | None
 """Optional metadata dictionary."""
 
-OperatorOutput = tuple[dict[str, Any], StateDict, MetadataDict]
-"""Standard operator output: (data, state, metadata)."""
+OperatorOutput = Element
+"""Standard operator output: a :class:`datarax.core.element_batch.Element`."""
 
 
 # =============================================================================
@@ -164,23 +165,19 @@ class DifferentiableOperator(Protocol):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: StateDict,
-        metadata: MetadataDict,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> OperatorOutput:
-        """Apply the operator to input data.
+    ) -> Element:
+        """Apply the operator to an input element.
 
         Args:
-            data: Input data dictionary.
-            state: Element state.
-            metadata: Element metadata.
+            element: Input element holding data and optional state.
             key: The record's PRNG key; a stochastic operator draws from it.
             stats: Statistics dictionary.
 
         Returns:
-            Tuple of (transformed_data, state, metadata).
+            Transformed :class:`Element`.
         """
         ...
 

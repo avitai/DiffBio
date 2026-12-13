@@ -176,21 +176,22 @@ class EmbeddingArtifactSource(MemorySource):
 
         payload = load_embedding_artifact(file_path)
         source_name = name or f"EmbeddingArtifactSource({file_path})"
-        data = {"embeddings": jnp.asarray(payload.embeddings, dtype=jnp.float32)}
+        data = {"embeddings": np.asarray(payload.embeddings, dtype=np.float32)}
+        del rngs
 
-        super().__init__(config, data=data, rngs=rngs, name=source_name)
+        super().__init__(config, data=data, name=source_name)
 
         self._artifact_metadata = payload.metadata
         object.__setattr__(self, "_artifact_path", Path(file_path))
 
     def load(self) -> dict[str, Any]:
         """Return the eager in-memory payload exposed by the source."""
-        return dict(cast(dict[str, Any], self.data))
+        return {"embeddings": self.embeddings}
 
     @property
     def embeddings(self) -> jnp.ndarray:
         """Full embedding matrix loaded from the artifact."""
-        return cast(jnp.ndarray, cast(dict[str, Any], self.data)["embeddings"])
+        return jnp.asarray(cast(dict[str, Any], self.data)["embeddings"], dtype=jnp.float32)
 
     @property
     def artifact_metadata(self) -> dict[str, np.ndarray]:

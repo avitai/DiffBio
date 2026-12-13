@@ -13,6 +13,7 @@ from diffbio.operators.singlecell.velocity import (
     DifferentiableVelocity,
     VelocityConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestVelocityConfig:
@@ -83,7 +84,7 @@ class TestDifferentiableVelocity:
         """Test that output contains velocity estimates."""
         op = DifferentiableVelocity(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "velocity" in transformed
         assert transformed["velocity"].shape == (30, 50)
@@ -92,7 +93,7 @@ class TestDifferentiableVelocity:
         """Test that output contains kinetics parameters."""
         op = DifferentiableVelocity(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         # Per-gene kinetics parameters
         assert "alpha" in transformed  # transcription rate
@@ -103,7 +104,7 @@ class TestDifferentiableVelocity:
         """Test that output contains latent time estimates."""
         op = DifferentiableVelocity(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert "latent_time" in transformed
         # One time estimate per cell
@@ -113,7 +114,7 @@ class TestDifferentiableVelocity:
         """Test that kinetics parameters are positive."""
         op = DifferentiableVelocity(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert jnp.all(transformed["alpha"] > 0)
         assert jnp.all(transformed["beta"] > 0)
@@ -123,7 +124,7 @@ class TestDifferentiableVelocity:
         """Test that outputs are finite."""
         op = DifferentiableVelocity(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_data, {}, None, None)
+        transformed = op.apply(Element(sample_data), None).data
 
         assert jnp.isfinite(transformed["velocity"]).all()
         assert jnp.isfinite(transformed["latent_time"]).all()
@@ -158,7 +159,7 @@ class TestGradientFlow:
 
         def loss_fn(s):
             data = {"spliced": s, "unspliced": unspliced}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["velocity"].sum()
 
         grad = jax.grad(loss_fn)(spliced)
@@ -185,7 +186,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["velocity"].sum()
 
         loss, grads = loss_fn(op)
@@ -224,9 +225,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["velocity"]).all()
 
 
@@ -248,7 +250,7 @@ class TestEdgeCases:
         unspliced = jax.nn.softplus(jax.random.normal(key, (5, 20)))
 
         data = {"spliced": spliced, "unspliced": unspliced}
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["velocity"]).all()
 
     def test_different_dt(self, rngs):
@@ -267,5 +269,5 @@ class TestEdgeCases:
             unspliced = jax.nn.softplus(jax.random.normal(key, (10, 20)))
 
             data = {"spliced": spliced, "unspliced": unspliced}
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             assert jnp.isfinite(transformed["velocity"]).all()

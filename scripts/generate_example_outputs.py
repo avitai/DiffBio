@@ -32,6 +32,7 @@ from _advanced_plots import (  # pyright: ignore[reportMissingImports]
     generate_rna_velocity_plots,
     generate_singlecell_batch_correction_plots,
 )
+from datarax.core.element_batch import Element
 
 
 # =============================================================================
@@ -193,7 +194,7 @@ def generate_molecular_fingerprint_plots():
     )
     rngs = nnx.Rngs(42)
     fp_op = CircularFingerprintOperator(config, rngs=rngs)
-    result, _, _ = fp_op.apply(graph, {}, None)
+    result = fp_op.apply(Element(graph)).data
     fingerprint = result["fingerprint"]
 
     fig, ax = plt.subplots(figsize=(14, 3))
@@ -209,7 +210,7 @@ def generate_molecular_fingerprint_plots():
     # Plot 2: ECFP vs MACCS comparison
     maccs_config = MACCSKeysConfig(in_features=DEFAULT_ATOM_FEATURES)
     maccs_op = MACCSKeysOperator(maccs_config, rngs=nnx.Rngs(42))
-    maccs_result, _, _ = maccs_op.apply(graph, {}, None)
+    maccs_result = maccs_op.apply(Element(graph)).data
     maccs_fp = maccs_result["fingerprint"]
 
     fig, axes = plt.subplots(2, 1, figsize=(14, 6))
@@ -248,7 +249,7 @@ def generate_molecular_fingerprint_plots():
     fingerprints = {}
     for name, smi in molecules.items():
         g = smiles_to_graph(smi)
-        r, _, _ = fp_op.apply(g, {}, None)
+        r = fp_op.apply(Element(g)).data
         fingerprints[name] = np.array(r["fingerprint"])
 
     # Compute similarity matrix
@@ -301,7 +302,7 @@ def generate_molecular_fingerprint_plots():
     graph = smiles_to_graph(smiles)
 
     def loss_fn(op, data):
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         return result["fingerprint"].sum()
 
     grads = nnx.grad(loss_fn)(fp_op, graph)
@@ -774,7 +775,7 @@ def generate_hmm_plots():
 
         observations = jnp.array([0, 1, 2, 3, 0, 1, 2, 3, 0, 0, 1, 1, 2, 2, 3, 3])
         data = {"observations": observations}
-        result, _, _ = hmm.apply(data, {}, None)
+        result = hmm.apply(Element(data)).data
 
         posteriors = result["state_posteriors"]
 
@@ -949,7 +950,7 @@ def generate_rna_structure_plots():
         predictor = DifferentiableRNAFold(config, rngs=rngs)
 
         data = {"sequence": rna_seq}
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
         bp_probs = result["bp_probs"]
 
         # Plot 1: Base pair probability matrix
@@ -1106,7 +1107,7 @@ def generate_protein_structure_plots():
         ss_predictor = DifferentiableSecondaryStructure(config, rngs=rngs)
 
         data = {"coordinates": coords}
-        result, _, _ = ss_predictor.apply(data, {}, None)
+        result = ss_predictor.apply(Element(data)).data
 
         hbond_map = result["hbond_map"]
         ss_indices = result["ss_indices"]
@@ -1205,7 +1206,7 @@ def generate_drug_discovery_workflow_plots():
                 continue
             try:
                 graph = smiles_to_graph(element.data["smiles"])
-                result, _, _ = fp_op.apply(graph, {}, None)
+                result = fp_op.apply(Element(graph)).data
                 fingerprints.append(np.array(result["fingerprint"]))
                 labels.append(element.data["y"])
             except Exception:
@@ -1438,7 +1439,7 @@ def generate_text_outputs():
 
         smiles = "CC(=O)OC1=CC=CC=C1C(=O)O"
         graph = smiles_to_graph(smiles)
-        result, _, _ = fp_op.apply(graph, {}, None)
+        result = fp_op.apply(Element(graph)).data
 
         fingerprint = result["fingerprint"]
         print("\nMolecule: Aspirin")

@@ -18,12 +18,9 @@ from flax import nnx
 @pytest.fixture
 def sample_elements():
     """Create sample elements for testing."""
-    from datarax.typing import Element
+    from datarax.core.element_batch import Element
 
-    return [
-        Element(data={"value": jnp.array(i), "label": i % 3}, state={}, metadata={"idx": i})  # pyright: ignore[reportArgumentType]
-        for i in range(100)
-    ]
+    return [Element(data={"value": jnp.array(i), "label": i % 3}, state={}) for i in range(100)]
 
 
 @pytest.fixture
@@ -157,7 +154,7 @@ class TestSplitterModuleBase:
 
         # Base class split() should raise NotImplementedError
         with pytest.raises(NotImplementedError):
-            splitter.split(None)  # pyright: ignore[reportArgumentType]
+            splitter.split(None)
 
     def test_process_delegates_to_split(self, mock_data_source):
         """Test that process() delegates to split()."""
@@ -263,9 +260,9 @@ class TestSplitterCreateSplitSources:
         train_src, valid_src, test_src = splitter.create_split_sources(mock_data_source, lazy=False)
 
         # Should return MemorySource instances
-        assert isinstance(train_src, MemorySource)  # pyright: ignore[reportArgumentType]
-        assert isinstance(valid_src, MemorySource)  # pyright: ignore[reportArgumentType]
-        assert isinstance(test_src, MemorySource)  # pyright: ignore[reportArgumentType]
+        assert isinstance(train_src, MemorySource)
+        assert isinstance(valid_src, MemorySource)
+        assert isinstance(test_src, MemorySource)
 
     def test_create_split_sources_preserves_data(self, mock_data_source):
         """Test that split sources contain correct data."""

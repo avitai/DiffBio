@@ -10,6 +10,7 @@ from diffbio.operators.multiomics import (
     SpatialGeneDetectorConfig,
     create_spatial_gene_detector,
 )
+from datarax.core.element_batch import Element
 
 
 class TestSpatialGeneDetectorConfig:
@@ -89,7 +90,7 @@ class TestSpatialGeneDetectorBasic:
 
     def test_forward_pass(self, detector, sample_data):
         """Test forward pass produces expected outputs."""
-        result, state, metadata = detector.apply(sample_data, {}, None)
+        result = detector.apply(Element(sample_data)).data
 
         n_spots = sample_data["spatial_coords"].shape[0]
         n_genes = detector.config.n_genes
@@ -108,19 +109,19 @@ class TestSpatialGeneDetectorBasic:
 
     def test_spatial_variance_positive(self, detector, sample_data):
         """Test that spatial variance is positive."""
-        result, _, _ = detector.apply(sample_data, {}, None)
+        result = detector.apply(Element(sample_data)).data
         assert jnp.all(result["spatial_variance"] >= 0)
 
     def test_pvalues_in_range(self, detector, sample_data):
         """Test that p-values are in [0, 1]."""
-        result, _, _ = detector.apply(sample_data, {}, None)
+        result = detector.apply(Element(sample_data)).data
         pvalues = result["spatial_pvalues"]
         assert jnp.all(pvalues >= 0)
         assert jnp.all(pvalues <= 1)
 
     def test_is_spatial_soft(self, detector, sample_data):
         """Test that is_spatial is soft (in [0, 1])."""
-        result, _, _ = detector.apply(sample_data, {}, None)
+        result = detector.apply(Element(sample_data)).data
         is_spatial = result["is_spatial"]
         assert jnp.all(is_spatial >= 0)
         assert jnp.all(is_spatial <= 1)
@@ -160,7 +161,7 @@ class TestSpatialGeneDetectorDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             # Maximize spatial variance detection
             return -result["spatial_variance"].mean()
 
@@ -178,7 +179,7 @@ class TestSpatialGeneDetectorDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return result["smoothed_expression"].mean()
 
         _, grads = loss_fn(detector)
@@ -213,7 +214,7 @@ class TestSpatialGeneDetectorJIT:
 
         @jax.jit
         def forward(model, data):
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return result["spatial_variance"]
 
         # Should not raise

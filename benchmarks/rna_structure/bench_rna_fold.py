@@ -33,6 +33,7 @@ from diffbio.sources.archive_ii import (
     ArchiveIIConfig,
     ArchiveIISource,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +122,7 @@ class RNAFoldBenchmark(DiffBioBenchmark):
         for entry in entries:
             seq_onehot = encode_rna_sequence(entry["sequence"])
             input_data = {"sequence": seq_onehot}
-            result, _, _ = operator.apply(input_data, {}, None)
+            result = operator.apply(Element(input_data)).data
             bp_probs_np = np.asarray(result["bp_probs"])
 
             metrics = base_pair_metrics(bp_probs_np, entry["structure"])
@@ -161,7 +162,7 @@ class RNAFoldBenchmark(DiffBioBenchmark):
             model: DifferentiableRNAFold,
             d: dict[str, Any],
         ) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["bp_probs"])
 
         return {
@@ -170,7 +171,7 @@ class RNAFoldBenchmark(DiffBioBenchmark):
             "input_data": grad_input,
             "loss_fn": loss_fn,
             "n_items": len(entries[0]["sequence"]),
-            "iterate_fn": lambda: operator.apply(grad_input, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(grad_input)),
             "baselines": RNA_FOLD_BASELINES,
             "dataset_info": {
                 "name": "archiveII",

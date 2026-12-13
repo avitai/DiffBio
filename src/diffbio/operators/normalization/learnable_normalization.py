@@ -21,6 +21,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 _DEFAULT_TARGET_SUM = 1.0e4
 _DEFAULT_PSEUDOCOUNT = 1.0
@@ -128,18 +129,15 @@ class LearnableNormalization(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Normalize ``data["counts"]`` and add ``"normalized"`` to the output.
 
         Args:
-            data: Dictionary containing ``"counts"`` ``(n_genes,)`` for one cell.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"counts"`` ``(n_genes,)``
+                for one cell.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -147,6 +145,7 @@ class LearnableNormalization(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` where ``output_data`` adds
             the ``"normalized"`` log-normalized expression.
         """
+        data = element.data
         del key, stats
         config: LearnableNormalizationConfig = self.config
         pseudocount = jax.nn.softplus(self.raw_pseudocount[...])
@@ -157,4 +156,4 @@ class LearnableNormalization(OperatorModule):
             target_sum=config.target_sum,
         )
         output_data = {**data, "normalized": normalized}
-        return output_data, state, metadata
+        return element.replace(data=output_data)

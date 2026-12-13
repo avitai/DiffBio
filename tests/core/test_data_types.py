@@ -50,13 +50,14 @@ class TestAlignmentResult:
 class TestOperatorOutputs:
     """Tests for operator output type aliases."""
 
-    def test_operator_output_tuple(self):
-        """Test OperatorOutput type structure."""
+    def test_operator_output_element(self):
+        """Test OperatorOutput type alias matches Datarax Element."""
+        from datarax.core.element_batch import Element
         from diffbio.core.data_types import OperatorOutput
 
-        # OperatorOutput is a tuple of (data, state, metadata)
-        output: OperatorOutput = ({"key": jnp.array(1.0)}, {}, None)
-        assert len(output) == 3
+        output: OperatorOutput = Element({"key": jnp.array(1.0)}, state={})
+        assert isinstance(output, Element)
+        assert "key" in output.data
 
     def test_state_dict_type(self):
         """Test StateDict type alias."""

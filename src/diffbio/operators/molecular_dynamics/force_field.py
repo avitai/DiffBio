@@ -22,6 +22,7 @@ from diffbio.operators.molecular_dynamics.primitives import (
     create_energy_fn,
     create_force_fn,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -105,20 +106,16 @@ class ForceFieldOperator(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Compute energy and forces for particle positions.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - positions: Particle positions (n_particles, dim) or
                              (batch, n_particles, dim)
-            state: Per-element state (passed through).
-            metadata: Optional metadata.
             key: Unused.
             stats: Optional statistics dictionary.
 
@@ -128,6 +125,7 @@ class ForceFieldOperator(OperatorModule):
                 - unchanged state
                 - unchanged metadata
         """
+        data = element.data
         positions = data["positions"]
 
         # Handle batched input
@@ -153,7 +151,7 @@ class ForceFieldOperator(OperatorModule):
                 )
             )
 
-        return result, state, metadata
+        return element.replace(data=result)
 
     def _compute_single(self, positions: Array) -> tuple[Array, Array]:
         """Compute energy and forces for a single configuration.

@@ -25,12 +25,13 @@ from artifex.generative_models.core.losses.divergence import gaussian_kl_diverge
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 from substrax.rng import key_from
 
 from diffbio.constants import EPSILON
 from diffbio.core.base_operators import EncoderDecoderOperator
 from diffbio.operators._count_vae import CountReconstructionMixin, CountVAEBackboneMixin
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -466,32 +467,29 @@ class DifferentiableCellAnnotator(
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Annotate cells with type probabilities.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression counts ``(n, n_genes)``
                 - (cellassign) ``"marker_matrix"``: Binary ``(n_types, n_genes)``
                 - (scanvi) ``"known_labels"``: Integer labels ``(n_labeled,)``
                 - (scanvi) ``"label_indices"``: Batch indices ``(n_labeled,)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: The record's PRNG key; the latent sample's epsilon is drawn from it.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata) where
+            Transformed Element where
             transformed_data adds:
                 - ``"cell_type_probabilities"``: ``(n, n_cell_types)``
                 - ``"cell_type_labels"``: ``(n,)`` argmax labels
                 - ``"latent"``: ``(n, latent_dim)``
         """
+        data = element.data
         counts = data["counts"]
 
         # Shared VAE encoding; epsilon is drawn from the record's key
@@ -521,4 +519,4 @@ class DifferentiableCellAnnotator(
             "latent": z,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

@@ -16,33 +16,24 @@ import pytest
 @pytest.fixture
 def sample_elements():
     """Create sample elements for testing."""
-    from datarax.typing import Element
+    from datarax.core.element_batch import Element
 
-    return [
-        Element(data={"value": jnp.array(i), "label": i % 3}, state={}, metadata={"idx": i})  # pyright: ignore[reportArgumentType]
-        for i in range(100)
-    ]
+    return [Element(data={"value": jnp.array(i), "label": i % 3}, state={}) for i in range(100)]
 
 
 @pytest.fixture
 def imbalanced_elements():
     """Create imbalanced class distribution for stratified splitting tests."""
-    from datarax.typing import Element
+    from datarax.core.element_batch import Element
 
     elements = []
     # 70 class 0, 20 class 1, 10 class 2
     for i in range(70):
-        elements.append(
-            Element(data={"value": jnp.array(i), "y": 0}, state={}, metadata={"idx": i})  # pyright: ignore[reportArgumentType]
-        )
+        elements.append(Element(data={"value": jnp.array(i), "y": 0}, state={}))
     for i in range(20):
-        elements.append(
-            Element(data={"value": jnp.array(70 + i), "y": 1}, state={}, metadata={"idx": 70 + i})  # pyright: ignore[reportArgumentType]
-        )
+        elements.append(Element(data={"value": jnp.array(70 + i), "y": 1}, state={}))
     for i in range(10):
-        elements.append(
-            Element(data={"value": jnp.array(90 + i), "y": 2}, state={}, metadata={"idx": 90 + i})  # pyright: ignore[reportArgumentType]
-        )
+        elements.append(Element(data={"value": jnp.array(90 + i), "y": 2}, state={}))
     return elements
 
 

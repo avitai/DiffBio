@@ -25,6 +25,7 @@ from jaxtyping import Array, Float
 
 from diffbio.core import soft_ops
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -353,25 +354,22 @@ class DifferentiableSpatialGeneDetector(TemperatureOperator):
 
     def apply(
         self,
-        data: dict[str, Array],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Array], dict[str, Any], dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply spatial gene detection.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - spatial_coords: Float[Array, "n_spots 2"]
                 - expression: Float[Array, "n_spots n_genes"]
                 - total_counts: Float[Array, "n_spots"] (optional)
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
 
         Returns:
-            Tuple of (output_data, state, metadata).
+            Transformed Element.
         """
+        data = element.data
         coords = data["spatial_coords"]
         expression = data["expression"]
         n_spots = coords.shape[0]
@@ -413,7 +411,7 @@ class DifferentiableSpatialGeneDetector(TemperatureOperator):
             field_ops = _compute_spatial_field_ops(coords, smoothed)
             output_data.update(field_ops)
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)
 
 
 def _compute_spatial_field_ops(

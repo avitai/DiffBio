@@ -21,9 +21,9 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import PyTree
 
 from diffbio.core import soft_ops
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -69,9 +69,7 @@ def _find_primary_output_key(result: dict[str, Any], data: dict[str, Any]) -> st
 
 def _run_n_samples(
     operator: OperatorModule,
-    data: dict[str, Any],
-    state: dict[str, Any],
-    metadata: dict[str, Any] | None,
+    element: Element,
     n_samples: int,
     primary_key: str,
 ) -> jax.Array:
@@ -84,9 +82,7 @@ def _run_n_samples(
 
     Args:
         operator: The base operator to run.
-        data: Input data dict.
-        state: Element state.
-        metadata: Element metadata.
+        element: Input record element.
         n_samples: Number of forward passes.
         primary_key: Key to stack from the output dict.
 
@@ -95,7 +91,7 @@ def _run_n_samples(
     """
 
     def _step(_carry: None, _xs: None) -> tuple[None, jax.Array]:
-        result, _, _ = operator.apply(data, state, metadata)
+        result = operator.apply(element).data
         return None, result[primary_key]
 
     _, stacked = jax.lax.scan(_step, None, None, length=n_samples)
@@ -158,18 +154,14 @@ class EnsembleUQOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Run ensemble forward passes and aggregate with uncertainty.
 
         Args:
-            data: Input data dict for the base operator.
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
+            element: Input element with ``data``: Input data dict for the base operator.
             key: Unused.
             stats: Unused.
 
@@ -177,16 +169,15 @@ class EnsembleUQOperator(OperatorModule):
             Tuple of (output_with_uncertainty, state, metadata).
         """
         # Get a single result to find output keys and structure
-        base_result, _, _ = self.base_operator.apply(data, state, metadata)
+        data = element.data
+        base_result = self.base_operator.apply(element).data
         primary_key = _find_primary_output_key(base_result, data)
         if primary_key is None:
-            return base_result, state, metadata
+            return element.replace(data=base_result)
 
         stacked = _run_n_samples(
             self.base_operator,
-            data,
-            state,
-            metadata,
+            element,
             self.config.n_members,
             primary_key,
         )
@@ -200,7 +191,7 @@ class EnsembleUQOperator(OperatorModule):
         result["uncertainty"] = std
         result["confidence_interval_lower"] = lower
         result["confidence_interval_upper"] = upper
-        return result, state, metadata
+        return element.replace(data=result)
 
 
 class MCSamplingUQOperator(OperatorModule):
@@ -238,34 +229,29 @@ class MCSamplingUQOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Run Monte Carlo sampling to estimate empirical intervals.
 
         Args:
-            data: Input data dict for the base operator.
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
+            element: Input element with ``data``: Input data dict for the base operator.
             key: Unused.
             stats: Unused.
 
         Returns:
             Tuple of (output_with_intervals, state, metadata).
         """
-        base_result, _, _ = self.base_operator.apply(data, state, metadata)
+        data = element.data
+        base_result = self.base_operator.apply(element).data
         primary_key = _find_primary_output_key(base_result, data)
         if primary_key is None:
-            return base_result, state, metadata
+            return element.replace(data=base_result)
 
         stacked = _run_n_samples(
             self.base_operator,
-            data,
-            state,
-            metadata,
+            element,
             self.config.num_samples,
             primary_key,
         )
@@ -277,4 +263,4 @@ class MCSamplingUQOperator(OperatorModule):
         result["uncertainty"] = std
         result["confidence_interval_lower"] = lower
         result["confidence_interval_upper"] = upper
-        return result, state, metadata
+        return element.replace(data=result)

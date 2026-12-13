@@ -34,9 +34,10 @@ from calibrax.metrics.functional import mse
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.operators._loss_balancing import LossBalancingMixin
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -260,20 +261,16 @@ class DifferentiableMMDBatchCorrection(LossBalancingMixin, OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Encode, decode, and compute MMD + reconstruction losses.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"expression"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"batch_labels"``: Integer batch assignments ``(n_cells,)``
-            state: Pipeline state (passed through unchanged).
-            metadata: Pipeline metadata (passed through unchanged).
             key: Unused.
             stats: Unused.
 
@@ -286,6 +283,7 @@ class DifferentiableMMDBatchCorrection(LossBalancingMixin, OperatorModule):
                 - ``"mmd_loss"``: Scalar MMD loss between batches
                 - ``"reconstruction_loss"``: Scalar MSE reconstruction loss
         """
+        data = element.data
         expression = data["expression"]
         batch_labels = data["batch_labels"]
 
@@ -304,7 +302,7 @@ class DifferentiableMMDBatchCorrection(LossBalancingMixin, OperatorModule):
             "mmd_loss": mmd_loss,
             "reconstruction_loss": reconstruction_loss,
         }
-        return result, state, metadata
+        return element.replace(data=result)
 
 
 # ---------------------------------------------------------------------------
@@ -428,12 +426,10 @@ class DifferentiableWGANBatchCorrection(LossBalancingMixin, OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Encode, decode, and compute adversarial + reconstruction losses.
 
         The discriminator receives latent codes through a gradient reversal
@@ -441,11 +437,9 @@ class DifferentiableWGANBatchCorrection(LossBalancingMixin, OperatorModule):
         discriminator gradients push toward better batch classification.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"expression"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"batch_labels"``: Integer batch assignments ``(n_cells,)``
-            state: Pipeline state (passed through unchanged).
-            metadata: Pipeline metadata (passed through unchanged).
             key: Unused.
             stats: Unused.
 
@@ -459,6 +453,7 @@ class DifferentiableWGANBatchCorrection(LossBalancingMixin, OperatorModule):
                 - ``"generator_loss"``: Scalar Wasserstein generator loss
                 - ``"discriminator_loss"``: Scalar Wasserstein discriminator loss
         """
+        data = element.data
         expression = data["expression"]
         batch_labels = data["batch_labels"]
 
@@ -501,7 +496,7 @@ class DifferentiableWGANBatchCorrection(LossBalancingMixin, OperatorModule):
             "generator_loss": generator_loss,
             "discriminator_loss": discriminator_loss,
         }
-        return result, state, metadata
+        return element.replace(data=result)
 
 
 # ---------------------------------------------------------------------------

@@ -21,10 +21,11 @@ import jax
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 from substrax.rng import key_from
 
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -154,19 +155,15 @@ class DifferentiableArchetypalAnalysis(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply archetypal analysis to a cell-by-gene count matrix.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Cell-by-gene matrix ``(n_cells, n_genes)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
@@ -179,6 +176,7 @@ class DifferentiableArchetypalAnalysis(TemperatureOperator):
             - ``"archetypes"``: Archetype prototypes ``(n_archetypes, n_genes)``
             - ``"reconstructed"``: Reconstructed counts ``(n_cells, n_genes)``
         """
+        data = element.data
         counts = data["counts"]
 
         weights = self.encode(counts)
@@ -191,4 +189,4 @@ class DifferentiableArchetypalAnalysis(TemperatureOperator):
             "reconstructed": reconstructed,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

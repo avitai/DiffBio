@@ -32,8 +32,11 @@ import jax
 import jax.numpy as jnp
 from artifex.generative_models.core.base import MLP
 from datarax.core.config import OperatorConfig
-from datarax.core.operator import OperatorModule
+from datarax.core.element_batch import Element
+from datarax.core.operator import OperatorModule, require_key
 from flax import nnx
+
+from diffbio.configs import require_stochastic_for_dropout
 from diffbio.utils.nn_utils import ARTIFEX_RELU_MLP_KWARGS
 
 logger = logging.getLogger(__name__)
@@ -55,7 +58,7 @@ class CRISPRScorerConfig(OperatorConfig):
     alphabet_size: int = 4
     hidden_channels: tuple[int, ...] = (64, 128, 256)
     fc_dims: tuple[int, ...] = (256, 128)
-    dropout_rate: float = 0.2
+    dropout_rate: float = 0.0
 
     def __post_init__(self) -> None:
         """Validate configuration."""
@@ -66,6 +69,7 @@ class CRISPRScorerConfig(OperatorConfig):
             )
         if not self.fc_dims:
             raise ValueError("CRISPRScorerConfig.fc_dims must contain at least one hidden layer.")
+        require_stochastic_for_dropout(self, self.dropout_rate)
 
 
 class DifferentiableCRISPRScorer(OperatorModule):
@@ -172,16 +176,22 @@ class DifferentiableCRISPRScorer(OperatorModule):
 
         return x
 
-    def predict_efficiency(self, features: jnp.ndarray) -> jnp.ndarray:
+    def predict_efficiency(
+        self,
+        features: jnp.ndarray,
+        *,
+        rngs: nnx.Rngs | None = None,
+    ) -> jnp.ndarray:
         """Predict efficiency score from features.
 
         Args:
             features: Feature vectors (n_guides, feature_dim).
+            rngs: Optional dropout RNGs for call-time dropout.
 
         Returns:
             Efficiency scores (n_guides,) in range [0, 1].
         """
-        backbone_output = self.ffn_backbone(features)
+        backbone_output = self.ffn_backbone(features, rngs=rngs)
         if isinstance(backbone_output, tuple):
             raise TypeError("CRISPR scorer backbone must return a single tensor output.")
 
@@ -193,37 +203,35 @@ class DifferentiableCRISPRScorer(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    ) -> Element:
         """Apply CRISPR scoring to guide sequences.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "guides": One-hot encoded guides (n_guides, guide_length, 4).
-            state: Per-element state (passed through).
-            metadata: Optional metadata (passed through).
             key: Unused.
             stats: Optional statistics dictionary.
 
         Returns:
-            Tuple of (transformed_data, state, metadata) where transformed_data
+            Transformed Element where transformed_data
             contains:
 
                 - "guides": Original guide sequences.
                 - "efficiency_scores": Predicted efficiency (n_guides,).
                 - "features": Extracted feature vectors.
         """
+        data = element.data
         guides = data["guides"]
 
         # Extract features using CNN
         features = self.extract_features(guides)
+        rngs = nnx.Rngs(dropout=require_key(key, self)) if self.stochastic else None
 
         # Predict efficiency scores
-        efficiency_scores = self.predict_efficiency(features)
+        efficiency_scores = self.predict_efficiency(features, rngs=rngs)
 
         # Build output
         output = {
@@ -232,14 +240,15 @@ class DifferentiableCRISPRScorer(OperatorModule):
             "features": features,
         }
 
-        return output, state, metadata
+        return element.replace(data=output)
 
 
 def create_crispr_scorer(
     guide_length: int = 23,
     hidden_channels: tuple[int, ...] = (64, 128, 256),
     fc_dims: tuple[int, ...] = (256, 128),
-    dropout_rate: float = 0.2,
+    dropout_rate: float = 0.0,
+    stream_name: str | None = None,
     seed: int = 42,
 ) -> DifferentiableCRISPRScorer:
     """Factory function to create a CRISPR scorer.
@@ -248,7 +257,9 @@ def create_crispr_scorer(
         guide_length: Length of guide RNA sequence.
         hidden_channels: CNN hidden channel dimensions.
         fc_dims: Fully connected layer dimensions.
-        dropout_rate: Dropout rate for regularization.
+        dropout_rate: Dropout rate; a positive rate needs ``stream_name``.
+        stream_name: The RNG stream dropout draws from (for example ``"dropout"``);
+            setting it makes the operator stochastic.
         seed: Random seed for initialization.
 
     Returns:
@@ -257,7 +268,7 @@ def create_crispr_scorer(
     Example:
         ```python
         scorer = create_crispr_scorer(guide_length=23)
-        result, _, _ = scorer.apply({"guides": data}, {}, None)
+        result = scorer.apply(Element({"guides": data})).data
         ```
     """
     config = CRISPRScorerConfig(
@@ -265,6 +276,8 @@ def create_crispr_scorer(
         hidden_channels=hidden_channels,
         fc_dims=fc_dims,
         dropout_rate=dropout_rate,
+        stochastic=stream_name is not None,
+        stream_name=stream_name,
     )
 
     return DifferentiableCRISPRScorer(config, rngs=nnx.Rngs(seed))

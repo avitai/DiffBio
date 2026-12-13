@@ -26,6 +26,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -110,18 +111,15 @@ class SoftComponentSelection(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Gate ``data["projection"]`` by the learnable soft rank.
 
         Args:
-            data: Dictionary containing ``"projection"`` ``(n_cells, n_components)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"projection"`` ``(n_cells,
+                n_components)``.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -129,6 +127,7 @@ class SoftComponentSelection(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` with ``"projection"`` scaled by
             the soft keep-gate.
         """
+        data = element.data
         del key, stats
         gated = jnp.asarray(data["projection"]) * self._keep_gate()[None, :]
-        return {**data, "projection": gated}, state, metadata
+        return element.replace(data={**data, "projection": gated})

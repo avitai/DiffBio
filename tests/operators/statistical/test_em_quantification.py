@@ -14,6 +14,7 @@ from diffbio.operators.statistical.em_quantification import (
     DifferentiableEMQuantifier,
     EMQuantifierConfig,
 )
+from datarax.core.element_batch import Element
 
 
 class TestEMQuantifierConfig:
@@ -120,7 +121,7 @@ class TestDifferentiableEMQuantifier:
         config = EMQuantifierConfig(n_transcripts=50)
         op = DifferentiableEMQuantifier(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "abundances" in transformed_data
         assert transformed_data["abundances"].shape == (50,)
@@ -130,7 +131,7 @@ class TestDifferentiableEMQuantifier:
         config = EMQuantifierConfig(n_transcripts=50)
         op = DifferentiableEMQuantifier(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "tpm" in transformed_data
         # TPM should sum to 1 million
@@ -190,7 +191,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["abundances"])
 
         loss, grads = loss_fn(op)
@@ -231,9 +232,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert transformed["abundances"].shape == (50,)
 
 
@@ -252,7 +253,7 @@ class TestEdgeCases:
             "effective_lengths": effective_lengths,
         }
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         # Single transcript should have abundance 1.0
         assert jnp.isclose(transformed["abundances"][0], 1.0, rtol=1e-4)
 
@@ -268,7 +269,7 @@ class TestEdgeCases:
             "effective_lengths": effective_lengths,
         }
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["abundances"].shape == (50,)
 
     def test_uniform_compatibility(self, rngs):
@@ -284,7 +285,7 @@ class TestEdgeCases:
             "effective_lengths": effective_lengths,
         }
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         # Should converge to uniform distribution
         assert jnp.allclose(transformed["abundances"], jnp.ones(50) / 50, rtol=0.1)
 
@@ -300,7 +301,7 @@ class TestEdgeCases:
             "effective_lengths": effective_lengths,
         }
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isclose(jnp.sum(transformed["abundances"]), 1.0, rtol=1e-4)
 
     def test_low_temperature(self, rngs):
@@ -315,7 +316,7 @@ class TestEdgeCases:
             "effective_lengths": effective_lengths,
         }
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isclose(jnp.sum(transformed["abundances"]), 1.0, rtol=1e-4)
 
     def test_many_iterations(self, rngs):
@@ -330,5 +331,5 @@ class TestEdgeCases:
             "effective_lengths": effective_lengths,
         }
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isclose(jnp.sum(transformed["abundances"]), 1.0, rtol=1e-4)

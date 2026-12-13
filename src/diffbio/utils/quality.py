@@ -6,6 +6,7 @@ multiple pipeline implementations, avoiding code duplication.
 
 from datarax.core.operator import OperatorModule
 from jaxtyping import Array, Float
+from datarax.core.element_batch import Element
 
 
 def apply_quality_filter(
@@ -36,7 +37,7 @@ def apply_quality_filter(
 
     # Apply filter
     filter_data = {"sequence": reads_flat, "quality_scores": quality_flat}
-    filtered_result, _, _ = quality_filter.apply(filter_data, {}, None)
+    filtered_result = quality_filter.apply(Element(filter_data)).data
 
     # Reshape back
     filtered_reads = filtered_result["sequence"].reshape(num_reads, read_length, 4)

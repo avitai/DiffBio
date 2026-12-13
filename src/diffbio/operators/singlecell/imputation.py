@@ -27,7 +27,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.constants import DISTANCE_MASK_SENTINEL
 from diffbio.core import soft_ops
@@ -40,6 +40,7 @@ from diffbio.operators._masked_gene_transformer import (
     MaskedGeneTransformerOperatorMixin,
     build_masked_gene_transformer_encoder,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -220,24 +221,20 @@ class DifferentiableDiffusionImputer(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply diffusion imputation to single-cell count data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - ``"counts"``: Original counts
@@ -246,6 +243,7 @@ class DifferentiableDiffusionImputer(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts = data["counts"]
 
         # Build symmetric affinity matrix
@@ -260,7 +258,7 @@ class DifferentiableDiffusionImputer(OperatorModule):
             "diffusion_operator": diffusion_op,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 @dataclass(frozen=True)
@@ -367,7 +365,7 @@ class DifferentiableTransformerDenoiser(
         hidden = hidden[None, :, :]  # (1, n_genes, hidden_dim)
 
         # Apply transformer encoder
-        hidden = self.encoder.transformer(hidden, mask=None, deterministic=True)
+        hidden = self.encoder.transformer(hidden, mask=None)
 
         # Remove batch dimension
         hidden = hidden[0]  # (n_genes, hidden_dim)
@@ -382,25 +380,21 @@ class DifferentiableTransformerDenoiser(
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply transformer denoising to single-cell count data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"gene_ids"``: Integer gene IDs ``(n_genes,)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: The record's PRNG key; the gene mask is drawn from it.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - All original keys from data
@@ -409,6 +403,7 @@ class DifferentiableTransformerDenoiser(
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts, gene_ids_int, mask = self.prepare_masked_gene_batch(data, require_key(key, self))
 
         # Process each cell independently via vmap
@@ -423,4 +418,4 @@ class DifferentiableTransformerDenoiser(
             "mask": mask,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

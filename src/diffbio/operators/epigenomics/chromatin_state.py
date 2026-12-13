@@ -31,6 +31,7 @@ from datarax.core.config import OperatorConfig
 from substrax.rng import key_from
 
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -440,27 +441,23 @@ class ChromatinStateAnnotator(TemperatureOperator):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply chromatin state annotation to histone mark data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - 'histone_marks': Signals of shape (length, num_marks) or
                   (batch, length, num_marks)
                 - 'cell_type': Optional cell type vector of shape
                   (num_cell_types,) when conditioning is enabled
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains:
+            Transformed Element where output_data contains:
 
                 - 'histone_marks': Original histone mark signals
                 - 'state_probabilities': State probabilities at each position
@@ -469,6 +466,7 @@ class ChromatinStateAnnotator(TemperatureOperator):
                 - 'log_likelihood': Log likelihood of the sequence
                 - 'gamma': Soft state assignment (only when conditioning enabled)
         """
+        data = element.data
         del key, stats  # Unused
 
         marks = data["histone_marks"]
@@ -488,4 +486,4 @@ class ChromatinStateAnnotator(TemperatureOperator):
 
         output_data = {**data, **result}
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

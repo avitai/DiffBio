@@ -37,6 +37,7 @@ from diffbio.sources.immune_human import (
     ImmuneHumanConfig,
     ImmuneHumanSource,
 )
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ def _train_centroids(
         data: jax.Array,
     ) -> jax.Array:
         def _loss(m: SoftKMeansClustering) -> jax.Array:
-            result, _, _ = m.apply({"embeddings": data}, {}, None)
+            result = m.apply(Element({"embeddings": data})).data
             return loss_module(
                 data,
                 result["cluster_assignments"],
@@ -163,7 +164,7 @@ class ClusteringBenchmark(DiffBioBenchmark):
 
         # 3. Evaluate trained operator
         input_data = {"embeddings": embeddings}
-        result, _, _ = operator.apply(input_data, {}, None)
+        result = operator.apply(Element(input_data)).data
 
         pred_labels = np.array(
             jnp.argmax(result["cluster_assignments"], axis=-1),
@@ -185,7 +186,7 @@ class ClusteringBenchmark(DiffBioBenchmark):
 
         # Loss function for gradient check
         def loss_fn(model: SoftKMeansClustering, d: dict[str, Any]) -> jnp.ndarray:
-            res, _, _ = model.apply(d, {}, None)
+            res = model.apply(Element(d)).data
             return jnp.sum(res["cluster_assignments"])
 
         quality = {
@@ -200,7 +201,7 @@ class ClusteringBenchmark(DiffBioBenchmark):
             "input_data": input_data,
             "loss_fn": loss_fn,
             "n_items": n_cells,
-            "iterate_fn": lambda: operator.apply(input_data, {}, None),
+            "iterate_fn": lambda: operator.apply(Element(input_data)),
             "baselines": CLUSTERING_BASELINES,
             "dataset_info": {
                 "n_cells": n_cells,

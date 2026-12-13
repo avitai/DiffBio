@@ -14,6 +14,7 @@ from diffbio.operators.preprocessing.duplicate_filter import (
     DuplicateWeightingConfig,
 )
 from diffbio.sequences.dna import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 class TestDuplicateWeightingConfig:
@@ -86,7 +87,7 @@ class TestDifferentiableDuplicateWeighting:
         config = DuplicateWeightingConfig()
         op = DifferentiableDuplicateWeighting(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         # Single sequence should have weight 1.0
         assert "uniqueness_weight" in transformed_data
@@ -97,7 +98,7 @@ class TestDifferentiableDuplicateWeighting:
         config = DuplicateWeightingConfig(embedding_dim=32)
         op = DifferentiableDuplicateWeighting(config, rngs=rngs)
 
-        transformed_data, state, metadata = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "embedding" in transformed_data
         assert transformed_data["embedding"].shape == (32,)
@@ -107,7 +108,7 @@ class TestDifferentiableDuplicateWeighting:
         config = DuplicateWeightingConfig()
         op = DifferentiableDuplicateWeighting(config, rngs=rngs)
 
-        transformed_data, _, _ = op.apply(sample_data, {}, None, None)
+        transformed_data = op.apply(Element(sample_data), None).data
 
         assert "sequence" in transformed_data
         assert jnp.allclose(transformed_data["sequence"], sample_data["sequence"])
@@ -169,7 +170,7 @@ class TestGradientFlow:
 
         def loss_fn(seq):
             data = {"sequence": seq, "quality_scores": quality}
-            transformed, _, _ = op.apply(data, state, None, None)
+            transformed = op.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["embedding"])
 
         grad = jax.grad(loss_fn)(sequence)
@@ -209,7 +210,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return jnp.sum(transformed["embedding"])
 
         loss, grads = loss_fn(op)
@@ -232,9 +233,9 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, new_state, metadata = jit_apply(data, state)
+        transformed = jit_apply(data, state).data
         assert "uniqueness_weight" in transformed
         assert "embedding" in transformed
 
@@ -272,7 +273,7 @@ class TestEdgeCases:
         quality = jnp.ones(4) * 30.0
         data = {"sequence": sequence, "quality_scores": quality}
 
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert "uniqueness_weight" in transformed
         assert "embedding" in transformed
 

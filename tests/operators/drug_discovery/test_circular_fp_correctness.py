@@ -36,6 +36,7 @@ from diffbio.operators.drug_discovery import (
     CircularFingerprintOperator,
     tanimoto_similarity,
 )
+from datarax.core.element_batch import Element
 
 
 # Test molecules - diverse drug-like compounds from various sources
@@ -226,7 +227,7 @@ def run_diffbio_fingerprints(
 
     for smiles in smiles_list:
         data = {"smiles": smiles}
-        result, _, _ = fp_op.apply(data, {}, None)
+        result = fp_op.apply(Element(data)).data
         fingerprints.append(np.array(result["fingerprint"]))
 
     elapsed_ms = (time.perf_counter() - start_time) * 1000

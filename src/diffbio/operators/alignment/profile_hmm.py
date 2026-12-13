@@ -23,9 +23,10 @@ import jax
 import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -302,24 +303,20 @@ class ProfileHMMSearch(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply profile HMM search to sequence.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "sequence": One-hot encoded sequence (seq_len, alphabet_size)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - "sequence": Original sequence
@@ -328,6 +325,7 @@ class ProfileHMMSearch(TemperatureOperator):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         sequence = data["sequence"]
 
         # Compute alignment score
@@ -343,4 +341,4 @@ class ProfileHMMSearch(TemperatureOperator):
             "state_posteriors": state_posteriors,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

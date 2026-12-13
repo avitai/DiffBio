@@ -21,6 +21,7 @@ from diffbio.core.graph_utils import (
     compute_pairwise_distances,
     symmetrize_graph,
 )
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -213,30 +214,27 @@ class DifferentiableUMAP(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply UMAP dimensionality reduction.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - 'features': High-dimensional features of shape (n_samples, n_features)
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains:
+            Transformed Element where output_data contains:
 
                 - 'features': Original high-dimensional features
                 - 'embedding': Low-dimensional embedding
                 - 'high_dim_similarities': Fuzzy set memberships (p_ij)
                 - 'low_dim_similarities': Embedding similarities (q_ij)
         """
+        data = element.data
         del key, stats  # Unused
 
         features = data["features"]
@@ -255,4 +253,4 @@ class DifferentiableUMAP(OperatorModule):
             "low_dim_similarities": q_ij,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

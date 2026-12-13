@@ -17,6 +17,7 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
 from jax.typing import ArrayLike
+from datarax.core.element_batch import Element
 
 _DEFAULT_CLIP = 10.0
 
@@ -97,18 +98,15 @@ class DifferentiableScaler(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Standardize ``data["features"]`` in place.
 
         Args:
-            data: Dictionary containing ``"features"`` ``(n_cells, n_genes)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Input element with ``data``: Dictionary containing ``"features"`` ``(n_cells,
+                n_genes)``.
             key: Unused.
             stats: Optional statistics dictionary (unused).
 
@@ -116,7 +114,8 @@ class DifferentiableScaler(OperatorModule):
             Tuple of ``(output_data, state, metadata)`` where ``output_data``
             replaces ``"features"`` with the standardized, clipped matrix.
         """
+        data = element.data
         del key, stats
         config: ScalerConfig = self.config
         scaled = standardize_features(data["features"], clip=config.clip)
-        return {**data, "features": scaled}, state, metadata
+        return element.replace(data={**data, "features": scaled})

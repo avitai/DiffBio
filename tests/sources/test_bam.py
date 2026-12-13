@@ -206,8 +206,8 @@ class TestBAMSourceBasic:
         source = BAMSource(config)
 
         elem = source[0]
-        assert "idx" in elem.metadata
-        assert "reference_name" in elem.metadata or elem.metadata.get("unmapped", False)
+        assert "idx" in elem.data
+        assert "reference_name" in elem.data or elem.data.get("unmapped", False)
 
 
 class TestBAMSourceIteration:

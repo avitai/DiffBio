@@ -8,6 +8,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 from flax import nnx
+from datarax.core.element_batch import Element
 
 
 class TestADMETConfigImport:
@@ -135,7 +136,7 @@ class TestADMETPredictor:
 
     def test_output_shape(self, predictor, sample_data):
         """Test that output has correct shape."""
-        result, state, metadata = predictor.apply(sample_data, {}, None)
+        result = predictor.apply(Element(sample_data)).data
 
         # Should have 22 ADMET predictions
         assert "predictions" in result
@@ -143,14 +144,14 @@ class TestADMETPredictor:
 
     def test_output_finite(self, predictor, sample_data):
         """Test that outputs are finite."""
-        result, _, _ = predictor.apply(sample_data, {}, None)
+        result = predictor.apply(Element(sample_data)).data
 
         predictions = result["predictions"]
         assert jnp.all(jnp.isfinite(predictions))
 
     def test_task_specific_outputs(self, predictor, sample_data):
         """Test that task-specific outputs are available."""
-        result, _, _ = predictor.apply(sample_data, {}, None)
+        result = predictor.apply(Element(sample_data)).data
 
         # Should have task-specific predictions
         assert "task_predictions" in result
@@ -158,7 +159,7 @@ class TestADMETPredictor:
 
     def test_preserves_input_data(self, predictor, sample_data):
         """Test that input data is preserved in output."""
-        result, _, _ = predictor.apply(sample_data, {}, None)
+        result = predictor.apply(Element(sample_data)).data
 
         assert "node_features" in result
         assert jnp.allclose(result["node_features"], sample_data["node_features"])
@@ -200,7 +201,7 @@ class TestADMETPredictorDifferentiability:
                 "adjacency": adjacency,
                 "node_mask": node_mask,
             }
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
             return jnp.sum(result["predictions"])
 
         # Should not raise
@@ -226,7 +227,7 @@ class TestADMETPredictorDifferentiability:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            result, _, _ = model.apply(data, {}, None)
+            result = model.apply(Element(data)).data
             return jnp.sum(result["predictions"])
 
         _, grads = loss_fn(predictor)
@@ -265,7 +266,7 @@ class TestADMETPredictorJIT:
                 "adjacency": adj,
                 "node_mask": mask,
             }
-            result, _, _ = predictor.apply(data, {}, None)
+            result = predictor.apply(Element(data)).data
             return result["predictions"]
 
         # Should not raise
@@ -316,7 +317,7 @@ class TestADMETTaskTypes:
             "adjacency": adjacency,
             "node_mask": node_mask,
         }
-        result, _, _ = predictor.apply(data, {}, None)
+        result = predictor.apply(Element(data)).data
 
         # Classification predictions should be in [0, 1]
         task_preds = result["task_predictions"]

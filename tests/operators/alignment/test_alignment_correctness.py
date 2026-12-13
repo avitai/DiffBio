@@ -15,6 +15,7 @@ from diffbio.operators.alignment import (
     create_dna_scoring_matrix,
 )
 from diffbio.sequences import encode_dna_string
+from datarax.core.element_batch import Element
 
 
 def create_aligner(
@@ -49,28 +50,28 @@ def _test_accuracy(
     seq1 = encode_dna_string(seq)
     seq2 = encode_dna_string(seq)
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     results["perfect_match_score"] = float(result["score"])
 
     # Test 2: Single mismatch
     seq1 = encode_dna_string("ACGTACGT")
     seq2 = encode_dna_string("ACGAACGT")  # T->A at pos 3
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     results["single_mismatch_score"] = float(result["score"])
 
     # Test 3: Insertion
     seq1 = encode_dna_string("ACGTACGT")
     seq2 = encode_dna_string("ACGTTACGT")  # T inserted
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     results["insertion_score"] = float(result["score"])
 
     # Test 4: Deletion
     seq1 = encode_dna_string("ACGTACGT")
     seq2 = encode_dna_string("ACGACGT")  # T deleted
     data = {"seq1": seq1, "seq2": seq2}
-    result, _, _ = aligner.apply(data, {}, None)
+    result = aligner.apply(Element(data)).data
     results["deletion_score"] = float(result["score"])
 
     return results
@@ -92,7 +93,7 @@ def _test_differentiability(
     data = {"seq1": seq1, "seq2": seq2}
 
     def loss_fn(data: dict[str, jnp.ndarray]) -> jnp.ndarray:
-        result, _, _ = aligner.apply(data, {}, None)
+        result = aligner.apply(Element(data)).data
         return result["score"]
 
     grad_fn = jax.grad(loss_fn)
@@ -123,7 +124,7 @@ def _test_temperature_sweep() -> dict[str, float]:
     for temp in temperatures:
         aligner = create_aligner(temperature=temp)
         data = {"seq1": seq1, "seq2": seq2}
-        result, _, _ = aligner.apply(data, {}, None)
+        result = aligner.apply(Element(data)).data
         results[f"temp_{temp}"] = float(result["score"])
 
     return results

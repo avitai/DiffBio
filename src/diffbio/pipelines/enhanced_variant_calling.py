@@ -20,7 +20,6 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array
 
 from diffbio.operators.quality_filter import (
     DifferentiableQualityFilter,
@@ -35,6 +34,7 @@ from diffbio.operators.variant import (
     VariantQualityFilterConfig,
 )
 from diffbio.utils.nn_utils import extract_windows_1d
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -182,29 +182,26 @@ class EnhancedVariantCallingPipeline(OperatorModule):
 
     def apply(
         self,
-        data: dict[str, Array],
-        state: dict[str, Any],
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[dict[str, Array], dict[str, Any], dict[str, Any] | None]:
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply the enhanced variant calling pipeline.
 
         Args:
-            data: Input data containing:
+            element: Input element with ``data``: Input data containing:
                 - reads: Float[Array, "num_reads read_length 4"]
                 - positions: Int[Array, "num_reads"]
                 - quality: Float[Array, "num_reads read_length"]
-            state: Element state (passed through).
-            metadata: Element metadata (passed through).
             key: The record's PRNG key; each stage draws from a key folded from it by
                 its position.
             stats: Optional statistics dict.
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains
+            Transformed Element where output_data contains
             all input keys plus variant calling outputs.
         """
+        data = element.data
         reads = data["reads"]
         positions = data["positions"]
         quality = data["quality"]
@@ -218,7 +215,7 @@ class EnhancedVariantCallingPipeline(OperatorModule):
             quality_flat = quality.reshape(-1)
 
             filter_data = {"sequence": reads_flat, "quality_scores": quality_flat}
-            filter_result, _, _ = self.quality_filter.apply(filter_data, {}, None, stage_keys[0])
+            filter_result = self.quality_filter.apply(Element(filter_data), stage_keys[0]).data
 
             reads = filter_result["sequence"].reshape(num_reads, read_length, 4)
             quality = filter_result["quality_scores"].reshape(num_reads, read_length)
@@ -229,7 +226,7 @@ class EnhancedVariantCallingPipeline(OperatorModule):
             "positions": positions,
             "quality": quality,
         }
-        pileup_result, _, _ = self.pileup.apply(pileup_data, {}, None, stage_keys[1])
+        pileup_result = self.pileup.apply(Element(pileup_data), stage_keys[1]).data
         pileup = pileup_result["pileup"]  # (reference_length, 4)
 
         # Step 3: CNN classification
@@ -252,7 +249,7 @@ class EnhancedVariantCallingPipeline(OperatorModule):
 
         # Apply CNN classifier
         cnn_data = {"pileup_image": pileup_images}
-        cnn_result, _, _ = self.cnn_classifier.apply(cnn_data, {}, None, stage_keys[2])
+        cnn_result = self.cnn_classifier.apply(Element(cnn_data), stage_keys[2]).data
 
         logits = cnn_result["logits"]  # (ref_length, num_classes)
         probabilities = cnn_result["class_probs"]  # CNN outputs class_probs
@@ -282,14 +279,12 @@ class EnhancedVariantCallingPipeline(OperatorModule):
             )  # (ref_length, 4)
 
             recal_data = {"variant_features": variant_features}
-            recal_result, _, _ = self.quality_recalibration.apply(
-                recal_data, {}, None, stage_keys[3]
-            )
+            recal_result = self.quality_recalibration.apply(Element(recal_data), stage_keys[3]).data
 
             output_data["quality_scores"] = recal_result["quality_scores"]
             output_data["filter_weights"] = recal_result["filter_weights"]
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)
 
 
 def create_enhanced_variant_calling_pipeline(

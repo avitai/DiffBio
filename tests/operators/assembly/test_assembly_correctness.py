@@ -21,6 +21,7 @@ from diffbio.operators.assembly.metagenomic_binning import (
     DifferentiableMetagenomicBinner,
     MetagenomicBinnerConfig,
 )
+from datarax.core.element_batch import Element
 
 
 # ------------------------------------------------------------------
@@ -146,7 +147,7 @@ def _test_gnn_navigator(
         rngs=nnx.Rngs(42),
     )
 
-    result, _, _ = navigator.apply(data, {}, None)
+    result = navigator.apply(Element(data)).data
 
     edge_scores = result["edge_scores"]
     traversal_probs = result["traversal_probs"]
@@ -199,7 +200,7 @@ def _test_metagenomic_binner(
         rngs=nnx.Rngs(42),
     )
 
-    result, _, _ = binner.apply(data, {}, None)
+    result = binner.apply(Element(data)).data
 
     cluster_assignments = result["cluster_assignments"]
     latent_z = result["latent_z"]

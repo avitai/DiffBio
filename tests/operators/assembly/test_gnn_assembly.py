@@ -16,6 +16,7 @@ from diffbio.operators.assembly.gnn_assembly import (
 from tests.fixtures.datarax_batching import (
     assert_batched_training_differentiates,
 )
+from datarax.core.element_batch import Element
 
 
 class TestGNNAssemblyNavigatorConfig:
@@ -128,7 +129,7 @@ class TestGNNAssemblyNavigator:
         """Test that output contains updated node embeddings."""
         op = GNNAssemblyNavigator(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_graph, {}, None, None)
+        transformed = op.apply(Element(sample_graph), None).data
 
         assert "node_embeddings" in transformed
         assert transformed["node_embeddings"].shape == (20, 64)  # hidden_dim
@@ -137,7 +138,7 @@ class TestGNNAssemblyNavigator:
         """Test that output contains edge scores."""
         op = GNNAssemblyNavigator(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_graph, {}, None, None)
+        transformed = op.apply(Element(sample_graph), None).data
 
         assert "edge_scores" in transformed
         assert transformed["edge_scores"].shape == (40,)  # n_edges
@@ -146,7 +147,7 @@ class TestGNNAssemblyNavigator:
         """Test that output contains traversal probabilities."""
         op = GNNAssemblyNavigator(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_graph, {}, None, None)
+        transformed = op.apply(Element(sample_graph), None).data
 
         assert "traversal_probs" in transformed
         assert transformed["traversal_probs"].shape == (40,)  # n_edges
@@ -155,7 +156,7 @@ class TestGNNAssemblyNavigator:
         """Test that traversal probabilities are valid (0-1)."""
         op = GNNAssemblyNavigator(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_graph, {}, None, None)
+        transformed = op.apply(Element(sample_graph), None).data
 
         probs = transformed["traversal_probs"]
         assert jnp.all(probs >= 0)
@@ -165,7 +166,7 @@ class TestGNNAssemblyNavigator:
         """Test that edge scores are finite."""
         op = GNNAssemblyNavigator(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_graph, {}, None, None)
+        transformed = op.apply(Element(sample_graph), None).data
 
         assert jnp.isfinite(transformed["edge_scores"]).all()
 
@@ -173,7 +174,7 @@ class TestGNNAssemblyNavigator:
         """Test that output contains path confidence scores."""
         op = GNNAssemblyNavigator(small_config, rngs=rngs)
 
-        transformed, _, _ = op.apply(sample_graph, {}, None, None)
+        transformed = op.apply(Element(sample_graph), None).data
 
         assert "path_confidence" in transformed
 
@@ -217,7 +218,7 @@ class TestGradientFlow:
                 "edge_index": edge_index,
                 "edge_features": edge_features,
             }
-            transformed, _, _ = op.apply(data, {}, None, None)
+            transformed = op.apply(Element(data), None).data
             return transformed["edge_scores"].sum()
 
         grad = jax.grad(loss_fn)(nodes)
@@ -254,7 +255,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model):
-            transformed, _, _ = model.apply(data, state, None, None)
+            transformed = model.apply(Element(data, state=state), None).data
             return transformed["edge_scores"].sum()
 
         loss, grads = loss_fn(op)
@@ -305,9 +306,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data, state):
-            return op.apply(data, state, None, None)
+            return op.apply(Element(data, state=state), None)
 
-        transformed, _, _ = jit_apply(data, state)
+        transformed = (jit_apply(data, state)).data
+
         assert jnp.isfinite(transformed["edge_scores"]).all()
 
 
@@ -346,7 +348,7 @@ class TestEdgeCases:
             "edge_index": edge_index,
             "edge_features": edge_features,
         }
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["edge_scores"]).all()
 
     def test_large_graph(self, rngs):
@@ -381,7 +383,7 @@ class TestEdgeCases:
             "edge_index": edge_index,
             "edge_features": edge_features,
         }
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert transformed["node_embeddings"].shape == (100, 32)
 
     def test_dense_graph(self, rngs):
@@ -416,5 +418,5 @@ class TestEdgeCases:
             "edge_index": edge_index,
             "edge_features": edge_features,
         }
-        transformed, _, _ = op.apply(data, {}, None, None)
+        transformed = op.apply(Element(data), None).data
         assert jnp.isfinite(transformed["edge_scores"]).all()

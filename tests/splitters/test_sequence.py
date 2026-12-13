@@ -6,8 +6,8 @@ import pytest
 from flax import nnx
 
 from datarax.core.config import StructuralConfig
-from datarax.core.data_source import DataSourceModule
-from datarax.typing import Element
+from datarax.core.data_source import DataSourceModule, RecordIdentity
+from datarax.core.element_batch import Element
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,11 @@ class MockSourceConfig(StructuralConfig):
 class MockSequenceSource(DataSourceModule):
     """Mock data source with DNA/protein sequences for testing."""
 
+    @property
+    def record_identity(self) -> RecordIdentity:
+        """Declare indexed record identity for datarax 0.1.18."""
+        return RecordIdentity.INDEXED
+
     _data: list = nnx.data()
 
     def __init__(self, sequences: list[str], *, rngs: nnx.Rngs | None = None):
@@ -29,7 +34,6 @@ class MockSequenceSource(DataSourceModule):
             Element(
                 data={"sequence": seq, "label": i % 2},
                 state={},
-                metadata={"idx": i},  # pyright: ignore[reportArgumentType]
             )
             for i, seq in enumerate(sequences)
         ]
@@ -245,6 +249,11 @@ class TestSequenceIdentitySplitter:
 
         # Create source with custom key
         class CustomKeySource(DataSourceModule):
+            @property
+            def record_identity(self) -> RecordIdentity:
+                """Declare indexed record identity for datarax 0.1.18."""
+                return RecordIdentity.INDEXED
+
             _data: list = nnx.data()
 
             def __init__(self, sequences: list[str], *, rngs: nnx.Rngs | None = None):
@@ -253,7 +262,6 @@ class TestSequenceIdentitySplitter:
                     Element(
                         data={"protein_seq": seq},
                         state={},
-                        metadata={},  # pyright: ignore[reportArgumentType]
                     )
                     for seq in sequences
                 ]

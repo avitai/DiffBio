@@ -27,7 +27,7 @@ import jax.numpy as jnp
 from datarax.core.operator import OperatorModule
 from datarax.core.operator import require_key
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.core import soft_ops
 from diffbio.operators._masked_gene_transformer import (
@@ -42,6 +42,7 @@ from diffbio.operators.foundation_models.contracts import (
     PoolingStrategy,
     register_foundation_model,
 )
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -254,7 +255,7 @@ class DifferentiableFoundationModel(
 
         # Step 5: Apply transformer encoder
         hidden = hidden[None, :, :]  # (1, n_genes, hidden_dim)
-        hidden = self.encoder.transformer(hidden, mask=None, deterministic=True)
+        hidden = self.encoder.transformer(hidden, mask=None)
         hidden = hidden[0]  # (n_genes, hidden_dim)
 
         # Step 6: Predict expression for all genes via output head
@@ -272,25 +273,21 @@ class DifferentiableFoundationModel(
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply foundation model to single-cell count data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts"``: Gene expression matrix ``(n_cells, n_genes)``
                 - ``"gene_ids"``: Integer gene IDs ``(n_genes,)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: The record's PRNG key; the gene mask is drawn from it.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains:
 
                     - All original keys from data
@@ -302,6 +299,7 @@ class DifferentiableFoundationModel(
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts, gene_ids_int, mask = self.prepare_masked_gene_batch(data, require_key(key, self))
 
         # Process each cell independently via vmap
@@ -320,7 +318,7 @@ class DifferentiableFoundationModel(
             extra_outputs={"predicted_expression": predicted},
         )
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)
 
 
 register_foundation_model(

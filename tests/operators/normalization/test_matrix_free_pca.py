@@ -13,6 +13,7 @@ from diffbio.operators.normalization.matrix_free_pca import (
     MatrixFreePCAConfig,
     matfree_pca,
 )
+from datarax.core.element_batch import Element
 
 
 def _data(n_samples: int, n_features: int, seed: int) -> jnp.ndarray:
@@ -111,7 +112,7 @@ def test_gradient_finite_on_rank_deficient_data() -> None:
 def test_operator_adds_expected_keys() -> None:
     features = _data(120, 20, seed=5)
     operator = MatrixFreePCA(MatrixFreePCAConfig(n_components=5))
-    output, _, _ = operator.apply({"features": features, "labels": jnp.arange(120)}, {}, None)
+    output = operator.apply(Element({"features": features, "labels": jnp.arange(120)})).data
     assert output["pca"].shape == (120, 5)
     assert output["pca_components"].shape == (5, 20)
     assert output["explained_variance"].shape == (5,)
@@ -130,7 +131,7 @@ def test_operator_is_jit_compatible() -> None:
 
     @nnx.jit
     def run(module: MatrixFreePCA, matrix: jnp.ndarray) -> jnp.ndarray:
-        return module.apply({"features": matrix}, {}, None)[0]["pca"]
+        return module.apply(Element({"features": matrix})).data["pca"]
 
     assert run(operator, features).shape == (120, 5)
 
@@ -139,7 +140,7 @@ def test_default_config_runs_with_larger_k() -> None:
     features = _data(200, 60, seed=7)
     # Default num_iterations/oversampling; k=10 with n_features=60 leaves room for the sketch.
     operator = MatrixFreePCA(MatrixFreePCAConfig(n_components=10))
-    output, _, _ = operator.apply({"features": features}, {}, None)
+    output = operator.apply(Element({"features": features})).data
     assert output["pca"].shape == (200, 10)
 
 

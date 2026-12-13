@@ -41,6 +41,7 @@ from diffbio.operators.normalization.learnable_normalization import (
 from diffbio.operators.normalization.scaling import DifferentiableScaler, ScalerConfig
 from diffbio.operators.singlecell.soft_hvg import SoftHVG, SoftHVGConfig
 from diffbio.pipelines.adapters import RenameField, RenameFieldConfig
+from datarax.core.element_batch import Element
 
 _OperatorT = TypeVar("_OperatorT", bound=OperatorModule)
 
@@ -155,36 +156,28 @@ class JointPreprocessingPipeline(OperatorModule):
             ),
         ]
         self.composite = CompositeOperatorModule(
-            CompositeOperatorConfig(
-                strategy=CompositionStrategy.SEQUENTIAL,
-                operators=operators,
-            ),
-            rngs=rngs,
+            CompositeOperatorConfig(strategy=CompositionStrategy.SEQUENTIAL),
+            operators=operators,
         )
 
     def apply(
         self,
-        data: dict[str, Any],
-        state: dict[str, Any],
-        metadata: dict | None,
+        element: Element,
         key: jax.Array | None = None,
-        stats: dict | None = None,
-    ) -> tuple[dict, dict, dict | None]:
-        """Run the full preprocessing-to-annotation pipeline on ``data``.
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
+        """Run the full preprocessing-to-annotation pipeline on ``element``.
 
         Args:
-            data: Dictionary containing ``"counts"`` ``(n_cells, n_genes)``.
-            state: Operator state dictionary.
-            metadata: Optional metadata dictionary.
+            element: Record whose ``data`` holds ``"counts"`` ``(n_cells, n_genes)``.
             key: The record's PRNG key (forwarded to the composite).
             stats: Optional statistics dictionary (forwarded to the composite).
 
         Returns:
-            Tuple of ``(output_data, state, metadata)`` where ``output_data`` adds
-            the PCA ``"embeddings"`` and the probe's ``"logits"``,
-            ``"probabilities"``, and ``"predicted_labels"``.
+            Transformed ``Element`` adding the PCA ``"embeddings"`` and the probe's
+            ``"logits"``, ``"probabilities"``, and ``"predicted_labels"``.
         """
-        return self.composite.apply(data, state, metadata, key, stats)
+        return self.composite.apply(element, key, stats)
 
     def _child(self, operator_type: type[_OperatorT]) -> _OperatorT:
         """Return the first composed child operator of ``operator_type``.

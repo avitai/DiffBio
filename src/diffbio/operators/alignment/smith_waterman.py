@@ -18,12 +18,13 @@ from typing import Any, NamedTuple
 import jax
 import jax.numpy as jnp
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.configs import TemperatureConfig
 from diffbio.constants import DEFAULT_GAP_EXTEND, DEFAULT_GAP_OPEN
 from diffbio.core.base_operators import TemperatureOperator
 from diffbio.utils.nn_utils import init_learnable_param
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -212,12 +213,10 @@ class SmoothSmithWaterman(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply alignment to sequence pair data.
 
         This method implements the OperatorModule interface for batch processing.
@@ -227,21 +226,20 @@ class SmoothSmithWaterman(TemperatureOperator):
         while adding alignment result keys.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "seq1": First sequence, one-hot encoded (len1, alphabet_size)
                 - "seq2": Second sequence, one-hot encoded (len2, alphabet_size)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains input sequences plus alignment results
                   (score, alignment_matrix, soft_alignment)
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         seq1 = data["seq1"]
         seq2 = data["seq2"]
 
@@ -257,4 +255,4 @@ class SmoothSmithWaterman(TemperatureOperator):
             "soft_alignment": result.soft_alignment,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

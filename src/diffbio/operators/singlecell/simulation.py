@@ -27,9 +27,10 @@ from datarax.core.config import OperatorConfig
 from datarax.core.operator import require_key
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.constants import EPSILON
+from datarax.core.element_batch import Element
 
 logger = logging.getLogger(__name__)
 
@@ -334,12 +335,10 @@ class DifferentiableSimulator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Simulate a single-cell count matrix.
 
         Follows the Splatter generative model with all steps differentiable:
@@ -347,15 +346,14 @@ class DifferentiableSimulator(OperatorModule):
         Poisson count generation (continuous relaxation).
 
         Args:
-            data: Input dictionary (may be empty; existing keys are preserved).
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
+            element: Input element with ``data``: Input dictionary (may be empty; existing keys are
+                preserved).
             key: The record's PRNG key; the six sampling steps draw from keys split
                 from it.
             stats: Not used.
 
         Returns:
-            Tuple of (output_data, state, metadata) where output_data contains:
+            Transformed Element where output_data contains:
                 - All original data keys preserved.
                 - "counts": Simulated count matrix (n_cells, n_genes).
                 - "group_labels": Hard group assignments (n_cells,).
@@ -363,6 +361,7 @@ class DifferentiableSimulator(OperatorModule):
                 - "gene_means": Per-gene expression means (n_genes,).
                 - "de_mask": Binary DE indicator (n_groups, n_genes).
         """
+        data = element.data
         gene_means_key, lib_sizes_key, group_key, de_mask_key, de_fold_key, poisson_key = (
             jax.random.split(require_key(key, self), 6)
         )
@@ -419,4 +418,4 @@ class DifferentiableSimulator(OperatorModule):
             "de_mask": de_mask,
         }
 
-        return output_data, state, metadata
+        return element.replace(data=output_data)

@@ -15,6 +15,7 @@ from diffbio.operators.singlecell.switch_de import (
     DifferentiableSwitchDE,
     SwitchDEConfig,
 )
+from datarax.core.element_batch import Element
 
 N_CELLS = 100
 N_GENES = 50
@@ -61,7 +62,7 @@ class TestDifferentiableSwitchDE:
     ) -> None:
         """Test that apply returns expected output keys."""
         op = DifferentiableSwitchDE(default_config, rngs=rngs)
-        result, state, metadata = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
 
         expected_keys = {
             "counts",
@@ -77,7 +78,7 @@ class TestDifferentiableSwitchDE:
     ) -> None:
         """Test correct shapes for all outputs."""
         op = DifferentiableSwitchDE(default_config, rngs=rngs)
-        result, _, _ = op.apply(sample_data, {}, None)
+        result = op.apply(Element(sample_data)).data
 
         assert result["switch_times"].shape == (N_GENES,)
         assert result["switch_scores"].shape == (N_GENES,)
@@ -106,7 +107,7 @@ class TestDifferentiableSwitchDE:
         op.amplitude[...] = jnp.full((n_genes,), 3.0)
         op.baseline[...] = jnp.zeros((n_genes,))
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
 
         # With correctly set params and low temperature, predicted should
         # approximate a step function near t_switch=0.5
@@ -130,7 +131,7 @@ class TestDifferentiableSwitchDE:
         counts = jax.random.uniform(key, (n_cells, N_GENES))
         data = {"counts": counts, "pseudotime": pseudotime}
 
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         predicted = result["predicted_expression"]
 
         # Check monotonicity: each later cell should have >= expression
@@ -149,7 +150,7 @@ class TestGradientFlow:
 
         @nnx.value_and_grad
         def loss_fn(model: DifferentiableSwitchDE) -> jax.Array:
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.mean(result["predicted_expression"])
 
         _, grads = loss_fn(op)
@@ -170,7 +171,7 @@ class TestGradientFlow:
 
         def loss_fn(pt: jax.Array) -> jax.Array:
             data = {"counts": counts, "pseudotime": pt}
-            result, _, _ = op.apply(data, {}, None)
+            result = op.apply(Element(data)).data
             return jnp.sum(result["predicted_expression"])
 
         grad = jax.grad(loss_fn)(pseudotime)
@@ -190,9 +191,10 @@ class TestJITCompatibility:
 
         @jax.jit
         def jit_apply(data: dict, state: dict) -> tuple[dict, dict, dict[str, Any] | None]:
-            return op.apply(data, state, None)
+            return op.apply(Element(data, state=state))
 
-        result, _, _ = jit_apply(sample_data, {})
+        result = (jit_apply(sample_data, {})).data
+
         assert jnp.all(jnp.isfinite(result["predicted_expression"]))
         assert jnp.all(jnp.isfinite(result["switch_scores"]))
 
@@ -205,7 +207,7 @@ class TestJITCompatibility:
         @jax.jit
         @nnx.value_and_grad
         def jit_loss(model: DifferentiableSwitchDE) -> jax.Array:
-            result, _, _ = model.apply(sample_data, {}, None)
+            result = model.apply(Element(sample_data)).data
             return jnp.mean(result["predicted_expression"])
 
         loss, grads = jit_loss(op)
@@ -225,7 +227,7 @@ class TestEdgeCases:
             "counts": jnp.ones((1, 10)),
             "pseudotime": jnp.array([0.5]),
         }
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         assert result["predicted_expression"].shape == (1, 10)
         assert jnp.all(jnp.isfinite(result["predicted_expression"]))
 
@@ -246,7 +248,7 @@ class TestEdgeCases:
             "counts": jnp.zeros((n_cells, n_genes)),
             "pseudotime": pseudotime,
         }
-        result, _, _ = op.apply(data, {}, None)
+        result = op.apply(Element(data)).data
         predicted = result["predicted_expression"]
 
         # Before switch: should be near 0 (baseline)

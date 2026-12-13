@@ -6,10 +6,11 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 
 from diffbio.configs import TemperatureConfig
 from diffbio.core.base_operators import TemperatureOperator
+from datarax.core.element_batch import Element
 
 _DEFAULT_DEEPVARIANT_CHANNELS = (
     "base",
@@ -371,33 +372,30 @@ class DeepVariantStylePileup(TemperatureOperator):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
-        key: jax.Array | None = None,  # noqa: ARG002
-        stats: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+        element: Element,
+        key: jax.Array | None = None,
+        stats: dict[str, Any] | None = None,
+    ) -> Element:
         """Apply DeepVariant-style pileup generation.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - "reads": One-hot encoded reads (num_reads, read_length, 4)
                 - "reference": One-hot encoded reference (window_size, 4)
                 - "base_qualities": Phred quality scores (num_reads, read_length)
                 - "mapping_qualities": Mapping quality scores (num_reads,)
                 - "strands": Strand orientation (num_reads,)
                 - "positions": Read start positions in window (num_reads,)
-            state: Element state (passed through unchanged)
-            metadata: Element metadata (passed through unchanged)
             key: Unused.
             stats: Not used
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains input data plus pileup_image
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         del key, stats  # Unused parameters
 
         reads = data["reads"]
@@ -423,4 +421,4 @@ class DeepVariantStylePileup(TemperatureOperator):
             "pileup_image": pileup_image,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

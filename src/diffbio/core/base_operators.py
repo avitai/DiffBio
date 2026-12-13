@@ -24,13 +24,14 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, Int, PyTree
+from jaxtyping import Array, Float, Int
 from substrax.rng import key_from
 
 from diffbio.constants import DEFAULT_TEMPERATURE
 from diffbio.core.graph_utils import scatter_aggregate as scatter_aggregate_fn
 from diffbio.core.soft_ops import sorting as soft_sorting
 from diffbio.utils.nn_utils import init_learnable_param
+from datarax.core.element_batch import Element
 
 
 __all__ = [
@@ -138,12 +139,10 @@ class TemperatureOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Base apply method - should be overridden by subclasses."""
         raise NotImplementedError("Subclasses must implement apply()")
 
@@ -232,12 +231,10 @@ class SequenceOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Base apply method - should be overridden by subclasses."""
         raise NotImplementedError("Subclasses must implement apply()")
 
@@ -352,12 +349,10 @@ class EncoderDecoderOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Base apply method - should be overridden by subclasses."""
         raise NotImplementedError("Subclasses must implement apply()")
 
@@ -449,12 +444,10 @@ class GraphOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Base apply method - should be overridden by subclasses."""
         raise NotImplementedError("Subclasses must implement apply()")
 
@@ -600,11 +593,9 @@ class HMMOperator(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Base apply method - should be overridden by subclasses."""
         raise NotImplementedError("Subclasses must implement apply()")

@@ -30,11 +30,12 @@ import jax.numpy as jnp
 from datarax.core.config import OperatorConfig
 from datarax.core.operator import OperatorModule
 from flax import nnx
-from jaxtyping import Array, Float, PyTree
+from jaxtyping import Array, Float
 
 from diffbio.constants import EPSILON
 from diffbio.core.graph_utils import compute_cross_squared_distances
 from diffbio.core.optimal_transport import SinkhornLayer
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -130,6 +131,7 @@ class DifferentiableOTTrajectory(OperatorModule):
         self.sinkhorn = SinkhornLayer(
             epsilon=config.sinkhorn_epsilon,
             num_iters=config.sinkhorn_iters,
+            relative_regularization=True,
             rngs=rngs,
         )
 
@@ -213,25 +215,21 @@ class DifferentiableOTTrajectory(OperatorModule):
 
     def apply(
         self,
-        data: PyTree,
-        state: PyTree,
-        metadata: dict[str, Any] | None,
+        element: Element,
         key: jax.Array | None = None,
         stats: dict[str, Any] | None = None,
-    ) -> tuple[PyTree, PyTree, dict[str, Any] | None]:
+    ) -> Element:
         """Apply OT-based trajectory inference to two-timepoint expression data.
 
         Args:
-            data: Dictionary containing:
+            element: Input element with ``data``: Dictionary containing:
                 - ``"counts_t1"``: Expression matrix at timepoint 1 ``(n1, g)``
                 - ``"counts_t2"``: Expression matrix at timepoint 2 ``(n2, g)``
-            state: Element state (passed through unchanged).
-            metadata: Element metadata (passed through unchanged).
             key: Unused.
             stats: Not used.
 
         Returns:
-            Tuple of (transformed_data, state, metadata):
+            Transformed Element:
                 - transformed_data contains all original keys plus:
 
                     - ``"transport_plan"``: OT plan ``(n1, n2)``
@@ -241,6 +239,7 @@ class DifferentiableOTTrajectory(OperatorModule):
                 - state is passed through unchanged
                 - metadata is passed through unchanged
         """
+        data = element.data
         counts_t1: Float[Array, "n1 g"] = data["counts_t1"]
         counts_t2: Float[Array, "n2 g"] = data["counts_t2"]
 
@@ -270,4 +269,4 @@ class DifferentiableOTTrajectory(OperatorModule):
             "interpolated_counts": interpolated,
         }
 
-        return transformed_data, state, metadata
+        return element.replace(data=transformed_data)

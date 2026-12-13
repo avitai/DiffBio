@@ -48,6 +48,7 @@ from diffbio.operators.drug_discovery import (
 )
 from diffbio.sources.molnet import MolNetSource, MolNetSourceConfig
 from diffbio.splitters.random import RandomSplitter, RandomSplitterConfig
+from datarax.core.element_batch import Element
 
 
 logger = logging.getLogger(__name__)
@@ -113,7 +114,7 @@ def featurize_molecules(
         except ValueError:
             continue
 
-        result, _, _ = fp_operator.apply(graph, {}, None)
+        result = fp_operator.apply(Element(graph)).data
         fingerprints.append(result["fingerprint"])
         labels.append(label)
         positions.append(position)
@@ -353,7 +354,7 @@ class MolNetBenchmark(DiffBioBenchmark):
             model: CircularFingerprintOperator,
             data: dict[str, Any],
         ) -> jnp.ndarray:
-            res, _, _ = model.apply(data, {}, None)
+            res = model.apply(Element(data)).data
             return jnp.sum(res["fingerprint"])
 
         baselines = MOLNET_BASELINES.get("bbbp", {})
@@ -364,7 +365,7 @@ class MolNetBenchmark(DiffBioBenchmark):
             "input_data": single_graph,
             "loss_fn": loss_fn,
             "n_items": n_valid,
-            "iterate_fn": lambda: fp_operator.apply(single_graph, {}, None),
+            "iterate_fn": lambda: fp_operator.apply(Element(single_graph)),
             "baselines": baselines,
             "dataset_info": {
                 "name": "bbbp",
