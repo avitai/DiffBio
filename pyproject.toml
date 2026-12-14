@@ -37,13 +37,13 @@ classifiers = [
 ]
 dependencies = [
   # Datarax - operator, source, and pipeline contracts
-  "datarax==0.1.18",
+  "datarax==0.1.19",
   # Artifex - modeling, modality, and transformer substrate
-  "avitai-artifex==0.1.19",
+  "avitai-artifex==0.1.20",
   # Opifex - scientific ML, operator learning, and advanced optimization
-  "opifex==0.2.21",
+  "opifex==0.2.22",
   # Calibrax - benchmarking, comparison, profiling, and regression control
-  "calibrax==0.1.30",
+  "calibrax==0.1.31",
   # Substrax - device identity, meshes, runtime settings and checkpoint store shared by the
   # siblings.
   "substrax==0.1.45",
@@ -70,7 +70,7 @@ license = {file = "LICENSE"}
 name = "diffbio"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
-version = "0.1.13"
+version = "0.1.14"
 
 [project.optional-dependencies]
 all = ["diffbio[benchmark,chem,cuda12,dev,docs,genomics,md,metal,soft-ops-advanced,soft-ops-ot,test,torch-io]"]
