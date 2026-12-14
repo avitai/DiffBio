@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-14
+
+### Changed
+
+- Align exact sibling dependency pins to `calibrax==0.1.31`, `datarax==0.1.19`,
+  `avitai-artifex==0.1.20`, and `opifex==0.2.22`.
+
 ## [0.1.13] - 2026-12-12
 
 ### Changed
