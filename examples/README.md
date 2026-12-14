@@ -21,7 +21,7 @@ Each example generates synthetic data and runs entirely on CPU. No external data
 | `singlecell/` | Single-cell analysis: clustering, batch correction, annotation, trajectory, imputation, GRN inference, doublet detection, spatial analysis |
 | `pipelines/` | End-to-end pipeline composition across multiple operators |
 | `perturbation/` | Cell-load-style perturbation experiment data loading |
-| `ecosystem/` | Integration with datarax, artifex, calibrax, and opifex |
+| `ecosystem/` | Integration with datarax, artifex, calibrax, opifex, and substrax |
 
 ## Examples
 
