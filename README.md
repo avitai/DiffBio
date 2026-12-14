@@ -1,10 +1,10 @@
 # DiffBio
 
 <p align="center">
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.12+-blue.svg" alt="Python 3.12+"></a>
-  <a href="https://jax.readthedocs.io/"><img src="https://img.shields.io/badge/JAX-0.6.1+-green.svg" alt="JAX"></a>
-  <a href="https://flax.readthedocs.io/"><img src="https://img.shields.io/badge/Flax-0.12+-orange.svg" alt="Flax"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg" alt="Python 3.12 | 3.13"></a>
+  <a href="https://jax.readthedocs.io/"><img src="https://img.shields.io/badge/JAX-0.11.1+-green.svg" alt="JAX"></a>
+  <a href="https://flax.readthedocs.io/"><img src="https://img.shields.io/badge/Flax-0.12.9+-orange.svg" alt="Flax"></a>
+  <a href="https://github.com/avitai/DiffBio/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Built on <a href="https://github.com/avitai/datarax">Datarax</a>, <a href="https://github.com/avitai/artifex">Artifex</a>, <a href="https://github.com/avitai/opifex">Opifex</a>, and <a href="https://github.com/avitai/calibrax">Calibrax</a> | Powered by <a href="https://jax.readthedocs.io/">JAX</a> & <a href="https://flax.readthedocs.io/">Flax NNX</a>
+  Built on <a href="https://github.com/avitai/datarax">Datarax</a>, <a href="https://github.com/avitai/artifex">Artifex</a>, <a href="https://github.com/avitai/opifex">Opifex</a>, <a href="https://github.com/avitai/calibrax">Calibrax</a>, and <a href="https://github.com/avitai/substrax">Substrax</a> | Powered by <a href="https://jax.readthedocs.io/">JAX</a> & <a href="https://flax.readthedocs.io/">Flax NNX</a>
 </p>
 
 ---
@@ -47,6 +47,7 @@ JAX/NNX scientific ML ecosystem. It uses:
 - **Artifex** for reusable model-building and transformer components
 - **Opifex** for scientific ML and advanced optimization primitives
 - **Calibrax** for metrics, benchmarking, comparison, and regression control
+- **Substrax** for shared JAX runtime settings, device meshes, optimizers, checkpoints, and safe math
 
 Traditional bioinformatics pipelines use discrete operations (hard thresholds, argmax decisions) that block gradient flow. DiffBio addresses this by:
 
@@ -59,10 +60,10 @@ This enables learning optimal pipeline parameters directly from data, rather tha
 
 ## Features
 
-- **40+ Differentiable Operators** covering alignment, variant calling, single-cell analysis, epigenomics, RNA-seq, preprocessing, normalization, multi-omics, drug discovery, and protein/RNA structure
-- **6 End-to-End Pipelines** for variant calling, enhanced variant calling, single-cell analysis, differential expression, perturbation, and preprocessing
+- **90 Differentiable Operators** covering alignment, assembly, CRISPR, drug discovery, epigenomics, foundation-model adapters, mapping, metabolomics, molecular dynamics, multi-omics, normalization, population genetics, preprocessing, protein and RNA structure, RNA-seq, single-cell analysis, statistical modeling, and variant calling
+- **7 End-to-End Pipelines** for variant calling, enhanced variant calling, single-cell analysis, differential expression, perturbation, preprocessing, and joint preprocessing
 - **GPU-Accelerated** computation via JAX's XLA compilation
-- **Composable Architecture** built on the Datarax, Artifex, Opifex, and Calibrax stack
+- **Composable Architecture** built on the Datarax, Artifex, Opifex, Calibrax, and Substrax stack
 - **Training Utilities** with gradient clipping, custom loss functions, and synthetic data generation
 
 For complete operator and pipeline listings, see the [Operators Overview](https://diffbio.readthedocs.io/en/latest/user-guide/operators/overview/) and [Pipelines Overview](https://diffbio.readthedocs.io/en/latest/user-guide/pipelines/overview/) in the documentation.
@@ -79,7 +80,14 @@ cd DiffBio
 ./setup.sh              # detects the backend and syncs the extras
 ```
 
-Install `diffbio[md]` to use the [molecular dynamics operators](docs/user-guide/operators/molecular-dynamics.md).
+Optional domain extras install domain-specific dependencies on demand:
+
+- `diffbio[md]`: [molecular dynamics operators](https://github.com/avitai/DiffBio/blob/main/docs/user-guide/operators/molecular-dynamics.md)
+- `diffbio[chem]`: molecular-graph and fingerprint operators (`rdkit`)
+- `diffbio[genomics]`: indexed BAM and FASTA I/O (`pysam`, `pyfaidx`)
+- `diffbio[soft-ops-advanced]`: implicit-differentiation soft operators
+- `diffbio[soft-ops-ot]`: optimal-transport soft operators (includes `soft-ops-advanced`)
+- `diffbio[torch-io]`: PyTorch checkpoint and dataset I/O
 
 ## Quick Start
 
@@ -199,6 +207,7 @@ DiffBio sits on a layered ecosystem rather than standing alone:
 | Modeling substrate | [Artifex](https://github.com/avitai/artifex) | Reusable transformer and generative-model components |
 | Scientific ML substrate | [Opifex](https://github.com/avitai/opifex) | Scientific optimization, operator learning, and advanced training methods |
 | Evaluation substrate | [Calibrax](https://github.com/avitai/calibrax) | Metrics, benchmarking, comparison, profiling, and regression checks |
+| Runtime substrate | [Substrax](https://github.com/avitai/substrax) | Shared JAX runtime settings, device meshes, optimizers, checkpoints, and safe math |
 
 DiffBio itself sits on top of these as the biology-specific layer: differentiable
 biological operators and end-to-end pipeline compositions (alignment, variant
@@ -264,7 +273,7 @@ uv run pytest tests/integration/ -vv
 DiffBio/
 ├── src/diffbio/
 │   ├── core/                # Base operators, graph utils, soft ops, neural components
-│   ├── operators/           # 40+ differentiable operators
+│   ├── operators/           # 90 differentiable operators across 19 domain subpackages
 │   │   ├── alignment/       # Smith-Waterman, profile HMM, soft MSA
 │   │   ├── assembly/        # GNN assembly, metagenomic binning
 │   │   ├── crispr/          # Guide RNA scoring
@@ -284,7 +293,8 @@ DiffBio/
 │   │   ├── singlecell/      # Clustering, trajectory, velocity, GRN, batch correction, ...
 │   │   ├── statistical/     # HMM, NB GLM, EM quantification
 │   │   └── variant/         # Pileup, classifiers, CNV segmentation
-│   ├── pipelines/           # 6 end-to-end pipelines
+│   ├── pipelines/           # 7 end-to-end pipelines (including joint preprocessing)
+│   ├── reductions/          # Frozen reductions (PCA, TF-IDF) paired with learnable projections
 │   ├── losses/              # Alignment, biological-regularization, single-cell, statistical, metric
 │   ├── sources/             # Data loaders (FASTA, BAM, AnnData, MoleculeNet, indexed views)
 │   ├── splitters/           # Random, stratified, scaffold, Tanimoto, sequence-identity
@@ -300,16 +310,16 @@ DiffBio/
 
 ## Requirements
 
-- Python 3.12+
-- JAX 0.6.1+
-- Flax 0.12+
-- Optax 0.1.4+
+- Python 3.12 or 3.13 (`>=3.12,<3.14`)
+- JAX 0.11.1+
+- Flax 0.12.9+
+- Optax 0.2.8+
 - jaxtyping 0.2.20+
-- Datarax, Artifex, Opifex, Calibrax and Substrax (installed automatically from PyPI)
+- Datarax, Artifex, Opifex, Calibrax, and Substrax (installed automatically from PyPI)
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+MIT License. See [LICENSE](https://github.com/avitai/DiffBio/blob/main/LICENSE) for details.
 
 ## Acknowledgments
 
@@ -318,4 +328,5 @@ DiffBio builds on ideas from:
 - [Artifex](https://github.com/avitai/artifex): Generative-model and transformer substrate
 - [Opifex](https://github.com/avitai/opifex): Scientific ML and advanced optimization substrate
 - [Calibrax](https://github.com/avitai/calibrax): Benchmarking, comparison, and regression substrate
+- [Substrax](https://github.com/avitai/substrax): Shared JAX runtime, optimizer, checkpoint, and safe-math substrate
 - [Flax NNX](https://flax.readthedocs.io/): Neural network library for JAX
