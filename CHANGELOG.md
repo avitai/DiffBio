@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI: fix 9 `--no-sync` pre-commit hooks, parallelize `unit_tests` with `quality`, move `already_tested`/`coverage`/`security-audit` to venv-free `ubuntu-slim` with `uv 0.13.4` and `audit-lock@c085aa3ba397`, enforce Bandit `-ll`, and track `uv.lock` in `docs.yml`.
+
 ## [0.1.14] - 2026-12-14
 
 ### Changed
