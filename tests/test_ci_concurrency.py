@@ -75,7 +75,10 @@ def test_every_uv_cache_is_pruned_before_it_is_saved() -> None:
                 if not str(step.get("uses", "")).startswith("astral-sh/setup-uv@"):
                     continue
                 checked += 1
-                if (step.get("with") or {}).get("prune-cache") is not True:
+                step_with = step.get("with") or {}
+                if step_with.get("enable-cache") is False:
+                    continue
+                if step_with.get("prune-cache") is not True:
                     unpruned.append(f"{path.relative_to(WORKFLOWS.parents[1])}:{owner}")
 
     assert checked, "no setup-uv step found; the contract is reading the wrong files"
@@ -141,7 +144,7 @@ def macos_on_push_violations(document: dict[str, Any]) -> list[str]:
     if not {"push", "pull_request"} & set(triggers):
         return []
     call = triggers.get("workflow_call") or {}
-    allowed = {"ubuntu-latest"}
+    allowed = {"ubuntu-latest", "ubuntu-slim", "ubuntu-latest-m"}
     if "os" in (call.get("inputs") or {}):
         allowed.add(INPUT_RUNNER)
     problems = []
