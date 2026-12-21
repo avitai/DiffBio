@@ -41,14 +41,23 @@ def test_the_audit_is_the_shared_action_pinned_to_a_commit() -> None:
 
 
 def test_uv_is_on_path_before_the_audit_runs() -> None:
-    """The action runs ``uv export`` and ``uvx``; the setup action installs uv."""
+    """The action runs ``uv export`` and ``uvx``; setup-uv or setup-diffbio installs uv."""
     steps = _steps()
-    setup = _index(steps, lambda step: step.get("uses") == SETUP_ACTION)
+    setup = _index(
+        steps,
+        lambda step: (
+            step.get("uses") == SETUP_ACTION
+            or str(step.get("uses", "")).startswith("astral-sh/setup-uv@")
+        ),
+    )
     audit = _index(steps, lambda step: AUDIT_ACTION.match(str(step.get("uses", ""))))
-    setup_action = (GITHUB / "actions" / "setup-diffbio" / "action.yml").read_text(encoding="utf-8")
 
     assert setup < audit
-    assert "astral-sh/setup-uv@" in setup_action
+    if steps[setup].get("uses") == SETUP_ACTION:
+        setup_action = (GITHUB / "actions" / "setup-diffbio" / "action.yml").read_text(
+            encoding="utf-8"
+        )
+        assert "astral-sh/setup-uv@" in setup_action
 
 
 def test_no_step_runs_a_blind_pip_audit() -> None:
