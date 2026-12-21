@@ -61,7 +61,7 @@ repos:
         pass_filenames: true
       - id: ruff-github-actions-check
         name: ruff-github-actions-check (mirrors CI)
-        entry: uv run ruff check --output-format=github
+        entry: uv run --no-sync ruff check --output-format=github
         language: system
         types: [python]
         exclude: *repo_non_source_exclude
@@ -70,7 +70,7 @@ repos:
       - id: ruff-critical-check
         name: ruff-critical-check (fast CI-critical rules only)
         # F821 excluded due to false positives from jaxtyping dimension annotations
-        entry: uv run ruff check --select=RUF005,B904,F822,F823 --output-format=github
+        entry: uv run --no-sync ruff check --select=RUF005,B904,F822,F823 --output-format=github
         language: system
         types: [python]
         exclude: *repo_non_source_exclude
@@ -82,14 +82,14 @@ repos:
     hooks:
       - id: flake8-functions-names
         name: flake8-functions-names (FNE)
-        entry: uv run flake8 --select=FNE src tests
+        entry: uv run --no-sync flake8 --select=FNE src tests
         language: system
         types: [python]
         stages: [manual]
         pass_filenames: false
       - id: flake8-wemake-wps233
         name: flake8-wemake WPS233
-        entry: uv run flake8 --select=WPS233 src tests
+        entry: uv run --no-sync flake8 --select=WPS233 src tests
         language: system
         types: [python]
         stages: [manual]
@@ -97,7 +97,7 @@ repos:
       - id: pylint-targeted-guide-checks
         name: pylint targeted guide checks
         entry: >-
-          uv run pylint --disable=all
+          uv run --no-sync pylint --disable=all
           --enable=duplicate-code,too-many-public-methods,too-many-instance-attributes,too-few-public-methods,too-many-ancestors,inconsistent-return-statements
           --reports=no --score=no src/diffbio
         language: system
@@ -110,7 +110,7 @@ repos:
     hooks:
       - id: pyright
         name: pyright (project environment)
-        entry: uv run pyright --warnings
+        entry: uv run --no-sync pyright --warnings
         language: system
         types_or: [python, pyi]
         files: ^src/.*\.py$
@@ -140,19 +140,19 @@ repos:
     hooks:
       - id: lint-imports
         name: lint-imports (architecture contracts)
-        entry: uv run lint-imports
+        entry: uv run --no-sync lint-imports
         language: system
         pass_filenames: false
         always_run: true
       - id: radon-complexity
         name: radon-complexity (cyclomatic complexity)
-        entry: uv run radon cc src -a -nc
+        entry: uv run --no-sync radon cc src -a -nc
         language: system
         pass_filenames: false
         always_run: true
       - id: interrogate
         name: interrogate (docstring coverage)
-        entry: uv run interrogate src -v
+        entry: uv run --no-sync interrogate src -v
         language: system
         pass_filenames: false
         always_run: true

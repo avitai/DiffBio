@@ -17,7 +17,7 @@ env:
 jobs:
   already_tested:
     name: Tree already tested
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     # The action reads the merged pull request and its checks; a private repository's token
     # reads them only with these, and naming them keeps a public one working if it turns private.
     permissions:
@@ -37,7 +37,7 @@ jobs:
       - name: Compare this tree with the pull request that produced it
         id: compare
         if: github.event_name == 'push'
-        uses: avitai/substrax/.github/actions/already-tested@9c1b74f8fa3a288676adf6c2f73b54f00c581f0e
+        uses: avitai/substrax/.github/actions/already-tested@c085aa3ba397546bee6bcec9bd14f001a8b59360
 
   quality:
     name: Quality Gate
@@ -72,17 +72,17 @@ jobs:
           PY
 
       - name: Run Ruff
-        run: uv run ruff check --output-format=github
+        run: uv run --no-sync ruff check --output-format=github
 
       - name: Check formatting
-        run: uv run ruff format --check
+        run: uv run --no-sync ruff format --check
 
       - name: Lint imports (architecture contracts)
-        run: uv run lint-imports
+        run: uv run --no-sync lint-imports
 
   unit_tests:
     name: Unit Tests (${{ matrix.shard.id }})
-    needs: [quality, already_tested]
+    needs: [already_tested]
     if: needs.already_tested.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -265,7 +265,7 @@ jobs:
     name: Test Coverage
     needs: [unit_tests, integration_tests, already_tested]
     if: needs.already_tested.outputs.skip != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 15
 
     steps:
@@ -273,15 +273,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up DiffBio
-        uses: ./.github/actions/setup-diffbio
+      - name: Set up uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
-          python-version: "3.12"
-          cache-suffix: coverage
-          # chem carries rdkit, which the drug-discovery, molnet and molecular-splitter
-          # tests exercise. It is an extra so that installing the package does not pull a
-          # chemistry toolkit, but the tests that cover it must still have it.
-          linux-editable-target: ".[dev,test,genomics,chem,md]"
+          version: "0.13.4"
+          enable-cache: false
 
       - name: Download all coverage data artifacts
         uses: actions/download-artifact@v4
@@ -300,9 +296,9 @@ jobs:
           ls -la coverage-artifacts/ || true
           # One .coverage.<id> data file per unit shard and the integration job; a
           # missing file fails the combine rather than skipping it.
-          uv run coverage combine coverage-artifacts/.coverage.*
-          uv run coverage report
-          uv run coverage xml
+          uvx --from coverage==7.16.0 coverage combine coverage-artifacts/.coverage.*
+          uvx --from coverage==7.16.0 coverage report
+          uvx --from coverage==7.16.0 coverage xml
 
       - name: Upload combined coverage report
         uses: actions/upload-artifact@v4
